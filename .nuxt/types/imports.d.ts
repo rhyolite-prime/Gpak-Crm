@@ -103,6 +103,7 @@ declare global {
   const effect: typeof import('../../node_modules/.pnpm/vue@3.5.17_typescript@5.8.3/node_modules/vue')['effect']
   const effectScope: typeof import('../../node_modules/.pnpm/vue@3.5.17_typescript@5.8.3/node_modules/vue')['effectScope']
   const emptyFinishingPrices: typeof import('../../utils/finishingPricing')['emptyFinishingPrices']
+  const exportElementToPdf: typeof import('../../utils/pdfExport')['exportElementToPdf']
   const fetchAllFinishedArtefactSizes: typeof import('../../utils/finishedArtefactSizeOptions')['fetchAllFinishedArtefactSizes']
   const filterQueryParams: typeof import('../../utils/helpers')['filterQueryParams']
   const findFinishingOption: typeof import('../../utils/productionFinishingOptions')['findFinishingOption']
@@ -206,6 +207,7 @@ declare global {
   const mergeModels: typeof import('../../node_modules/.pnpm/vue@3.5.17_typescript@5.8.3/node_modules/vue')['mergeModels']
   const navigateTo: typeof import('../../node_modules/.pnpm/nuxt@3.17.7_@netlify+blobs@9.1.2_@parcel+watcher@2.5.1_@types+node@24.0.15_@vue+compile_a7cf83dd2c135482f8fcff88ebdb7c08/node_modules/nuxt/dist/app/composables/router')['navigateTo']
   const nextTick: typeof import('../../node_modules/.pnpm/vue@3.5.17_typescript@5.8.3/node_modules/vue')['nextTick']
+  const normalizeElementColorsForHtml2Canvas: typeof import('../../utils/pdfExport')['normalizeElementColorsForHtml2Canvas']
   const onActivated: typeof import('../../node_modules/.pnpm/vue@3.5.17_typescript@5.8.3/node_modules/vue')['onActivated']
   const onBeforeMount: typeof import('../../node_modules/.pnpm/vue@3.5.17_typescript@5.8.3/node_modules/vue')['onBeforeMount']
   const onBeforeRouteLeave: typeof import('../../node_modules/.pnpm/vue-router@4.5.1_vue@3.5.17_typescript@5.8.3_/node_modules/vue-router')['onBeforeRouteLeave']
@@ -243,9 +245,11 @@ declare global {
   const rejectProductionRequest: typeof import('../../services/productionRequests')['rejectProductionRequest']
   const rejectQuotation: typeof import('../../services/quotations')['rejectQuotation']
   const reloadNuxtApp: typeof import('../../node_modules/.pnpm/nuxt@3.17.7_@netlify+blobs@9.1.2_@parcel+watcher@2.5.1_@types+node@24.0.15_@vue+compile_a7cf83dd2c135482f8fcff88ebdb7c08/node_modules/nuxt/dist/app/composables/chunk')['reloadNuxtApp']
+  const replaceModernColorFunctions: typeof import('../../utils/pdfExport')['replaceModernColorFunctions']
   const replacePartOfString: typeof import('../../utils/helpers')['replacePartOfString']
   const requestIdleCallback: typeof import('../../node_modules/.pnpm/nuxt@3.17.7_@netlify+blobs@9.1.2_@parcel+watcher@2.5.1_@types+node@24.0.15_@vue+compile_a7cf83dd2c135482f8fcff88ebdb7c08/node_modules/nuxt/dist/app/compat/idle-callback')['requestIdleCallback']
   const resolveComponent: typeof import('../../node_modules/.pnpm/vue@3.5.17_typescript@5.8.3/node_modules/vue')['resolveComponent']
+  const sanitizePdfFilename: typeof import('../../utils/pdfExport')['sanitizePdfFilename']
   const scrollTop: typeof import('../../utils/helpers')['scrollTop']
   const sendQuotationToCustomer: typeof import('../../services/quotations')['sendQuotationToCustomer']
   const serializeFinishingOptions: typeof import('../../utils/finishingOptions')['serializeFinishingOptions']
@@ -381,6 +385,7 @@ declare global {
   const useUserStore: typeof import('../../stores/useUserStore')['useUserStore']
   const validateFoldingTiers: typeof import('../../utils/finishingPricing')['validateFoldingTiers']
   const vanishOptions: typeof import('../../utils/productionFinishingOptions')['vanishOptions']
+  const waitForImages: typeof import('../../utils/pdfExport')['waitForImages']
   const watch: typeof import('../../node_modules/.pnpm/vue@3.5.17_typescript@5.8.3/node_modules/vue')['watch']
   const watchEffect: typeof import('../../node_modules/.pnpm/vue@3.5.17_typescript@5.8.3/node_modules/vue')['watchEffect']
   const watchPostEffect: typeof import('../../node_modules/.pnpm/vue@3.5.17_typescript@5.8.3/node_modules/vue')['watchPostEffect']
@@ -513,6 +518,7 @@ declare module 'vue' {
     readonly effect: UnwrapRef<typeof import('../../node_modules/.pnpm/vue@3.5.17_typescript@5.8.3/node_modules/vue')['effect']>
     readonly effectScope: UnwrapRef<typeof import('../../node_modules/.pnpm/vue@3.5.17_typescript@5.8.3/node_modules/vue')['effectScope']>
     readonly emptyFinishingPrices: UnwrapRef<typeof import('../../utils/finishingPricing')['emptyFinishingPrices']>
+    readonly exportElementToPdf: UnwrapRef<typeof import('../../utils/pdfExport')['exportElementToPdf']>
     readonly fetchAllFinishedArtefactSizes: UnwrapRef<typeof import('../../utils/finishedArtefactSizeOptions')['fetchAllFinishedArtefactSizes']>
     readonly filterQueryParams: UnwrapRef<typeof import('../../utils/helpers')['filterQueryParams']>
     readonly findFinishingOption: UnwrapRef<typeof import('../../utils/productionFinishingOptions')['findFinishingOption']>
@@ -616,6 +622,7 @@ declare module 'vue' {
     readonly mergeModels: UnwrapRef<typeof import('../../node_modules/.pnpm/vue@3.5.17_typescript@5.8.3/node_modules/vue')['mergeModels']>
     readonly navigateTo: UnwrapRef<typeof import('../../node_modules/.pnpm/nuxt@3.17.7_@netlify+blobs@9.1.2_@parcel+watcher@2.5.1_@types+node@24.0.15_@vue+compile_a7cf83dd2c135482f8fcff88ebdb7c08/node_modules/nuxt/dist/app/composables/router')['navigateTo']>
     readonly nextTick: UnwrapRef<typeof import('../../node_modules/.pnpm/vue@3.5.17_typescript@5.8.3/node_modules/vue')['nextTick']>
+    readonly normalizeElementColorsForHtml2Canvas: UnwrapRef<typeof import('../../utils/pdfExport')['normalizeElementColorsForHtml2Canvas']>
     readonly onActivated: UnwrapRef<typeof import('../../node_modules/.pnpm/vue@3.5.17_typescript@5.8.3/node_modules/vue')['onActivated']>
     readonly onBeforeMount: UnwrapRef<typeof import('../../node_modules/.pnpm/vue@3.5.17_typescript@5.8.3/node_modules/vue')['onBeforeMount']>
     readonly onBeforeRouteLeave: UnwrapRef<typeof import('../../node_modules/.pnpm/vue-router@4.5.1_vue@3.5.17_typescript@5.8.3_/node_modules/vue-router')['onBeforeRouteLeave']>
@@ -653,9 +660,11 @@ declare module 'vue' {
     readonly rejectProductionRequest: UnwrapRef<typeof import('../../services/productionRequests')['rejectProductionRequest']>
     readonly rejectQuotation: UnwrapRef<typeof import('../../services/quotations')['rejectQuotation']>
     readonly reloadNuxtApp: UnwrapRef<typeof import('../../node_modules/.pnpm/nuxt@3.17.7_@netlify+blobs@9.1.2_@parcel+watcher@2.5.1_@types+node@24.0.15_@vue+compile_a7cf83dd2c135482f8fcff88ebdb7c08/node_modules/nuxt/dist/app/composables/chunk')['reloadNuxtApp']>
+    readonly replaceModernColorFunctions: UnwrapRef<typeof import('../../utils/pdfExport')['replaceModernColorFunctions']>
     readonly replacePartOfString: UnwrapRef<typeof import('../../utils/helpers')['replacePartOfString']>
     readonly requestIdleCallback: UnwrapRef<typeof import('../../node_modules/.pnpm/nuxt@3.17.7_@netlify+blobs@9.1.2_@parcel+watcher@2.5.1_@types+node@24.0.15_@vue+compile_a7cf83dd2c135482f8fcff88ebdb7c08/node_modules/nuxt/dist/app/compat/idle-callback')['requestIdleCallback']>
     readonly resolveComponent: UnwrapRef<typeof import('../../node_modules/.pnpm/vue@3.5.17_typescript@5.8.3/node_modules/vue')['resolveComponent']>
+    readonly sanitizePdfFilename: UnwrapRef<typeof import('../../utils/pdfExport')['sanitizePdfFilename']>
     readonly scrollTop: UnwrapRef<typeof import('../../utils/helpers')['scrollTop']>
     readonly sendQuotationToCustomer: UnwrapRef<typeof import('../../services/quotations')['sendQuotationToCustomer']>
     readonly serializeFinishingOptions: UnwrapRef<typeof import('../../utils/finishingOptions')['serializeFinishingOptions']>
@@ -791,6 +800,7 @@ declare module 'vue' {
     readonly useUserStore: UnwrapRef<typeof import('../../stores/useUserStore')['useUserStore']>
     readonly validateFoldingTiers: UnwrapRef<typeof import('../../utils/finishingPricing')['validateFoldingTiers']>
     readonly vanishOptions: UnwrapRef<typeof import('../../utils/productionFinishingOptions')['vanishOptions']>
+    readonly waitForImages: UnwrapRef<typeof import('../../utils/pdfExport')['waitForImages']>
     readonly watch: UnwrapRef<typeof import('../../node_modules/.pnpm/vue@3.5.17_typescript@5.8.3/node_modules/vue')['watch']>
     readonly watchEffect: UnwrapRef<typeof import('../../node_modules/.pnpm/vue@3.5.17_typescript@5.8.3/node_modules/vue')['watchEffect']>
     readonly watchPostEffect: UnwrapRef<typeof import('../../node_modules/.pnpm/vue@3.5.17_typescript@5.8.3/node_modules/vue')['watchPostEffect']>

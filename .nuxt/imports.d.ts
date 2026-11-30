@@ -40,6 +40,7 @@ export { formatFinishedArtefactSize, fetchAllFinishedArtefactSizes } from '../ut
 export { finishingSlug, serializeFinishingOptions, parseSurfaceFinish } from '../utils/finishingOptions';
 export { LAMINATION_TYPES, LAMINATION_SIZES, SPOT_TYPES, defaultFinishingPrices, emptyFinishingPrices, finishingPricesFromApi, laminationFromRows, laminationRows, laminationSizes, laminationQuantity, coverMaterialInputs, coverMaterialOvers, laminationUnitPrice, bookworkQuantities, getFoldingTiers, toFinishingPricesPayload, foldingPrice, validateFoldingTiers, buildFinishingPricesRequest, FoldingTier, FinishingPrices, LaminationSizeRow, FinishingPriceRecord, FinishingPricesSaveRequest } from '../utils/finishingPricing';
 export { isMobileScreen, getCurrentDate, formatAscurrency, generateReceiptNumber, generateUniqueIdentifier, generateSku, buildQueryParams, filterQueryParams, replacePartOfString, scrollTop, isValidEmail, isValidPhoneNumber, isNullOrUndefined, isUndefined, isNumber, isString, addPossesive, generateEmptyGuid } from '../utils/helpers';
+export { replaceModernColorFunctions, sanitizePdfFilename, waitForImages, normalizeElementColorsForHtml2Canvas, exportElementToPdf } from '../utils/pdfExport';
 export { bindingOptions, addOptions, laminateOptions, vanishOptions, spotOptions, finishingOptionGroups, findFinishingOption, findLaminationOption, laminationDescription } from '../utils/productionFinishingOptions';
 export { NewsPaper } from '../services/customers';
 export { getActivityLogs, getSummaryStats } from '../services/dashboard';

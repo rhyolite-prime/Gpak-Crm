@@ -368,10 +368,24 @@
             </div>
             <div class="flex justify-between items-center text-sm text-gray-600">
               <span class="flex items-center gap-2">
-                NHIS/GETFUND/VAT (%)
-                <input v-model.number="form.taxPercentage" type="number" step="0.1" class="w-16 border border-gray-300 rounded p-1 text-right text-sm focus:ring-red-500 focus:border-red-500" />
+                NHIS (%)
+                <input v-model.number="form.nhisRate" type="number" step="0.1" class="w-16 border border-gray-300 rounded p-1 text-right text-sm focus:ring-red-500 focus:border-red-500" />
               </span>
-              <span>{{ formatCurrency(taxAmount) }}</span>
+              <span>{{ formatCurrency(nhisAmount) }}</span>
+            </div>
+            <div class="flex justify-between items-center text-sm text-gray-600">
+              <span class="flex items-center gap-2">
+                GETFUND (%)
+                <input v-model.number="form.getFundRate" type="number" step="0.1" class="w-16 border border-gray-300 rounded p-1 text-right text-sm focus:ring-red-500 focus:border-red-500" />
+              </span>
+              <span>{{ formatCurrency(getFundAmount) }}</span>
+            </div>
+            <div class="flex justify-between items-center text-sm text-gray-600">
+              <span class="flex items-center gap-2">
+                VAT (%)
+                <input v-model.number="form.vatRate" type="number" step="0.1" class="w-16 border border-gray-300 rounded p-1 text-right text-sm focus:ring-red-500 focus:border-red-500" />
+              </span>
+              <span>{{ formatCurrency(vatAmount) }}</span>
             </div>
             <div class="flex justify-between text-lg font-bold text-gray-900 border-t-2 border-gray-300 pt-4 mt-4">
               <span>GRAND TOTAL</span>
@@ -517,6 +531,9 @@ const form = reactive({
   summaries: [] as SummaryField[],
   tableRows: [] as TableRow[],
   marginPercentage: 35.00,
+  nhisRate: 2.5,
+  getFundRate: 2.5,
+  vatRate: 15.0,
   taxPercentage: 20.0,
 });
 
@@ -990,11 +1007,18 @@ const subTotal = computed(() => {
 
 const marginAmount = computed(() => subTotal.value * ((form.marginPercentage || 0) / 100));
 const totalExclVat = computed(() => subTotal.value + marginAmount.value);
-const taxAmount = computed(() => totalExclVat.value * ((form.taxPercentage || 0) / 100));
+const nhisAmount = computed(() => totalExclVat.value * ((Number(form.nhisRate) || 0) / 100));
+const getFundAmount = computed(() => totalExclVat.value * ((Number(form.getFundRate) || 0) / 100));
+const vatAmount = computed(() => totalExclVat.value * ((Number(form.vatRate) || 0) / 100));
+const taxAmount = computed(() => nhisAmount.value + getFundAmount.value + vatAmount.value);
 const grandTotal = computed(() => totalExclVat.value + taxAmount.value);
 const unitCost = computed(() => {
   if (!form.quantity || form.quantity <= 0) return 0;
   return totalExclVat.value / form.quantity;
+});
+
+watch([() => form.nhisRate, () => form.getFundRate, () => form.vatRate], ([nhis, getFund, vat]) => {
+  form.taxPercentage = Number(((Number(nhis) || 0) + (Number(getFund) || 0) + (Number(vat) || 0)).toFixed(2));
 });
 
 // ── Actions ───────────────────────────────────────────────────────────────────
@@ -1061,7 +1085,10 @@ const saveEstimate = async () => {
     const unitCostOfProduction = form.quantity ? savedSubTotal / form.quantity : 0;
     const savedMarginAmount = marginAmount.value;
     const savedTotalExclVat = totalExclVat.value;
-    const vatAmount = taxAmount.value;
+    const savedNhisAmount = nhisAmount.value;
+    const savedGetFundAmount = getFundAmount.value;
+    const savedNhisGetFundAmount = savedNhisAmount + savedGetFundAmount;
+    const savedVatAmount = vatAmount.value;
     const savedGrandTotal = grandTotal.value;
 
     // ── Encode all new.vue-specific header fields as variables ─────────────
@@ -1080,6 +1107,9 @@ const saveEstimate = async () => {
       makeVar('No. of Cover Sides',    'noOfCoverSides',        String(form.noOfCoverSides ?? '1')),
       makeVar('Waste Factor',           'wasteFactor',           String(form.wasteFactor ?? 0.1)),
       makeVar('Margin %',               'marginPercentage',      String(form.marginPercentage ?? 35)),
+      makeVar('NHIS %',                 'nhisRate',              String(form.nhisRate ?? 2.5)),
+      makeVar('GETFUND %',              'getFundRate',           String(form.getFundRate ?? 2.5)),
+      makeVar('VAT %',                  'vatRate',               String(form.vatRate ?? 15)),
       makeVar('Tax %',                  'taxPercentage',         String(form.taxPercentage ?? 20)),
       // Structured values remain JSON arrays/objects in the API payload.
       makeVar('Summaries',              'summaries',             form.summaries),
@@ -1135,12 +1165,12 @@ const saveEstimate = async () => {
         unitCostOfProduction,
         marginAmount: savedMarginAmount,
         totalExclVat: savedTotalExclVat,
-        nhisGetFundAmount: 0,
-        vatAmount,
+        nhisGetFundAmount: savedNhisGetFundAmount,
+        vatAmount: savedVatAmount,
         grandTotal: savedGrandTotal,
         taxRates: {
-          nhisGetFund: 0,
-          vat:         form.taxPercentage,
+          nhisGetFund: Number(form.nhisRate || 0) + Number(form.getFundRate || 0),
+          vat:         Number(form.vatRate || 0),
         },
       },
 
@@ -1155,7 +1185,9 @@ const saveEstimate = async () => {
       estimatedCost:           savedGrandTotal,
       description:             `${form.jobName || 'Estimate'} (Qty: ${form.quantity}, Size: ${form.size})`,
       taxes: [
-        { taxName: 'VAT',           rate: form.taxPercentage,              isPercentage: true, taxAmount: vatAmount },
+        { taxName: 'NHIS',          rate: Number(form.nhisRate || 0),      isPercentage: true, taxAmount: savedNhisAmount },
+        { taxName: 'GETFUND',       rate: Number(form.getFundRate || 0),   isPercentage: true, taxAmount: savedGetFundAmount },
+        { taxName: 'VAT',           rate: Number(form.vatRate || 0),       isPercentage: true, taxAmount: savedVatAmount },
       ],
     };
 
@@ -1208,6 +1240,11 @@ const loadEstimateForEdit = async (id: string) => {
       for (const key of Object.keys(form) as (keyof typeof form)[]) {
         if (Object.prototype.hasOwnProperty.call(snapshot.form, key)) (form as any)[key] = snapshot.form[key];
       }
+      if (snapshot.form.nhisRate == null) {
+        form.nhisRate = 2.5;
+        form.getFundRate = 2.5;
+        form.vatRate = snapshot.form.taxPercentage ? Math.max(0, snapshot.form.taxPercentage - 5) : 15;
+      }
       Object.assign(finishingSelection, snapshot.finishingSelection);
       finishingPrices.value = finishingPricesFromApi(snapshot.finishingPrices) ?? emptyFinishingPrices();
       prodRequestId.value = snapshot.productionRequestId || estimate.productionRequestId || '';
@@ -1238,7 +1275,10 @@ const loadEstimateForEdit = async (id: string) => {
     form.noOfCoverPlates    = toNum(getVar(vars, 'noOfCoverPlates'));
     form.noOfCoverSides     = String(getVar(vars, 'noOfCoverSides') ?? '1');
     form.wasteFactor        = Number(getVar(vars, 'wasteFactor') ?? 0.1);
-    form.taxPercentage      = Number(getVar(vars, 'taxPercentage') ?? 20);
+    form.nhisRate           = Number(getVar(vars, 'nhisRate') ?? 2.5);
+    form.getFundRate        = Number(getVar(vars, 'getFundRate') ?? 2.5);
+    form.vatRate            = Number(getVar(vars, 'vatRate') ?? (getVar(vars, 'taxPercentage') ? Math.max(0, Number(getVar(vars, 'taxPercentage')) - 5) : 15));
+    form.taxPercentage      = Number(getVar(vars, 'taxPercentage') ?? (form.nhisRate + form.getFundRate + form.vatRate));
 
     // Reset template defaults before restoring saved summaries and rows.
     onTemplateChange();

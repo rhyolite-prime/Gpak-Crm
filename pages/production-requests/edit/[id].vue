@@ -213,6 +213,54 @@
           <!-- END job-card -->
         </section>
 
+        <!-- ───────────────────── ATTACHMENTS ───────────────────── -->
+        <section v-if="attachmentList.length" class="mb-8">
+          <h3 class="text-sm font-bold uppercase tracking-wider text-gray-700 border-b-2 border-red-600 pb-2 mb-6 inline-block bg-white">
+            Attachments ({{ attachmentList.length }})
+          </h3>
+
+          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            <button
+              v-for="(url, index) in attachmentList"
+              :key="index"
+              type="button"
+              class="group relative flex flex-col items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 p-3 hover:border-red-400 hover:bg-red-50 transition-colors text-left focus:outline-none focus:ring-2 focus:ring-red-500"
+              @click="openViewer(url)"
+            >
+              <!-- Image thumbnail -->
+              <div v-if="isImage(url)" class="w-full aspect-square overflow-hidden rounded bg-white border border-gray-100">
+                <img :src="url" :alt="fileName(url)" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200" loading="lazy" />
+              </div>
+
+              <!-- PDF icon -->
+              <div v-else-if="isPdf(url)" class="w-full aspect-square flex items-center justify-center rounded bg-red-50 border border-red-100">
+                <svg class="w-10 h-10 text-red-500" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zm-1 1.5L18.5 9H13V3.5zM6 20V4h5v7h7v9H6z"/>
+                  <path d="M8.5 14.5h1c.55 0 1-.45 1-1s-.45-1-1-1h-1.5v4h.5v-2zm1-1.5c.28 0 .5.22.5.5s-.22.5-.5.5h-.5v-1h.5zM12 12.5h-1v4h1c.83 0 1.5-.67 1.5-1.5v-1c0-.83-.67-1.5-1.5-1.5zm1 2.5c0 .55-.45 1-1 1h-.5v-3h.5c.55 0 1 .45 1 1v1zM15 12.5v1h1.5v1H15v2h-.5v-4h2v.5H15z"/>
+                </svg>
+              </div>
+
+              <!-- Generic file icon -->
+              <div v-else class="w-full aspect-square flex items-center justify-center rounded bg-gray-100 border border-gray-200">
+                <svg class="w-10 h-10 text-gray-400" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+                </svg>
+              </div>
+
+              <!-- File name -->
+              <span class="text-xs text-gray-600 text-center leading-tight line-clamp-2 w-full">{{ fileName(url) }}</span>
+
+              <!-- Hover overlay -->
+              <span class="absolute inset-0 flex items-center justify-center rounded-lg bg-black/0 group-hover:bg-black/5 transition-colors pointer-events-none">
+                <svg class="w-6 h-6 text-white opacity-0 group-hover:opacity-100 drop-shadow transition-opacity" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.641 0-8.573-3.007-9.964-7.178z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+              </span>
+            </button>
+          </div>
+        </section>
+
         <!-- Actions -->
         <div class="flex justify-end gap-4 pt-8 pb-4 border-t border-gray-200 mt-8 print:hidden">
           <NuxtLink to="/production-requests" class="px-6 py-2 border border-gray-300 rounded text-gray-700 hover:bg-gray-50 flex items-center gap-2">Cancel</NuxtLink>
@@ -229,6 +277,129 @@
     </div>
 
   </div>
+
+  <!-- ───────────────────── ATTACHMENT VIEWER MODAL ───────────────────── -->
+  <Teleport to="body">
+    <Transition name="modal-fade">
+      <div
+        v-if="viewerOpen"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+        @click.self="closeViewer"
+        @keydown.esc="closeViewer"
+        tabindex="-1"
+      >
+        <div class="relative flex flex-col bg-white rounded-xl shadow-2xl w-full max-w-5xl max-h-[90vh] overflow-hidden">
+
+          <!-- Modal header -->
+          <div class="flex items-center justify-between px-5 py-3 border-b border-gray-200 shrink-0">
+            <div class="flex items-center gap-3 min-w-0">
+              <!-- PDF badge -->
+              <span v-if="isPdf(viewerUrl)" class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold bg-red-100 text-red-700 shrink-0">
+                <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6zm-1 1.5L18.5 9H13V3.5z"/></svg>
+                PDF
+              </span>
+              <!-- Image badge -->
+              <span v-else-if="isImage(viewerUrl)" class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold bg-blue-100 text-blue-700 shrink-0">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3 21h18M3 3h18"/></svg>
+                Image
+              </span>
+              <!-- Generic badge -->
+              <span v-else class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold bg-gray-100 text-gray-600 shrink-0">File</span>
+
+              <span class="text-sm font-medium text-gray-800 truncate" :title="fileName(viewerUrl)">{{ fileName(viewerUrl) }}</span>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0 ml-4">
+              <!-- Download link -->
+              <a
+                :href="viewerUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                download
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700 transition-colors"
+                title="Download file"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                </svg>
+                Download
+              </a>
+              <!-- Close button -->
+              <button
+                type="button"
+                class="inline-flex items-center justify-center w-8 h-8 rounded-lg hover:bg-gray-100 text-gray-500 hover:text-gray-800 transition-colors"
+                @click="closeViewer"
+                title="Close"
+              >
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Modal body -->
+          <div class="flex-1 overflow-auto bg-gray-50 flex items-center justify-center min-h-0">
+
+            <!-- Image viewer -->
+            <img
+              v-if="isImage(viewerUrl)"
+              :src="viewerUrl"
+              :alt="fileName(viewerUrl)"
+              class="max-w-full max-h-full object-contain p-4"
+            />
+
+            <!-- PDF viewer -->
+            <iframe
+              v-else-if="isPdf(viewerUrl)"
+              :src="viewerUrl"
+              class="w-full h-full border-0"
+              style="min-height: 70vh;"
+              :title="fileName(viewerUrl)"
+            />
+
+            <!-- Unsupported / generic fallback -->
+            <div v-else class="flex flex-col items-center justify-center gap-4 p-12 text-gray-500">
+              <svg class="w-16 h-16 text-gray-300" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+              </svg>
+              <p class="text-sm font-medium">Preview not available for this file type.</p>
+              <a
+                :href="viewerUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="px-4 py-2 bg-red-600 text-white text-sm rounded-lg hover:bg-red-700 transition-colors"
+              >
+                Open file in new tab
+              </a>
+            </div>
+
+          </div>
+
+          <!-- Thumbnail strip (shown when multiple attachments) -->
+          <div v-if="attachmentList.length > 1" class="shrink-0 border-t border-gray-200 bg-white px-4 py-3 flex gap-3 overflow-x-auto">
+            <button
+              v-for="(url, index) in attachmentList"
+              :key="index"
+              type="button"
+              class="shrink-0 w-14 h-14 rounded-lg overflow-hidden border-2 transition-colors focus:outline-none focus:ring-2 focus:ring-red-500"
+              :class="url === viewerUrl ? 'border-red-500' : 'border-gray-200 hover:border-gray-400'"
+              @click="openViewer(url)"
+            >
+              <img v-if="isImage(url)" :src="url" :alt="fileName(url)" class="w-full h-full object-cover" loading="lazy" />
+              <div v-else class="w-full h-full flex items-center justify-center bg-gray-100">
+                <svg class="w-6 h-6 text-gray-400" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M14 2H6a2 2 0 00-2 2h12a2 2 0 002-2V8l-6-6z"/>
+                </svg>
+              </div>
+            </button>
+          </div>
+
+        </div>
+      </div>
+    </Transition>
+  </Teleport>
+
 </template>
 
 <script setup lang="ts">
@@ -253,6 +424,31 @@ const isSubmitting = ref(false);
 const requestNumber = ref('');
 const rawMaterialsList = ref<RawMaterial[]>([]);
 const estimateTypeList = ref<EstimateType[]>([]);
+
+// ── Attachment viewer ─────────────────────────────────────────────────────────
+const attachmentList = ref<string[]>([]);
+const viewerOpen = ref(false);
+const viewerUrl = ref('');
+
+const fileExtension = (url: string) =>
+  (url.split('?')[0].split('.').pop() ?? '').toLowerCase();
+
+const isImage = (url: string) =>
+  ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp'].includes(fileExtension(url));
+
+const isPdf = (url: string) => fileExtension(url) === 'pdf';
+
+const fileName = (url: string) => decodeURIComponent(url.split('/').pop()?.split('?')[0] ?? url);
+
+const openViewer = (url: string) => {
+  viewerUrl.value = url;
+  viewerOpen.value = true;
+};
+
+const closeViewer = () => {
+  viewerOpen.value = false;
+  viewerUrl.value = '';
+};
 
 // ── Form state ────────────────────────────────────────────────────────────────
 const form = reactive({
@@ -303,7 +499,7 @@ const rules = {
   contactName: { required },
   phoneNo: { required },
   emailAddress: { required, email },
-  requestCategor: { required }
+  requestCategory: { required }
 };
 
 const v$ = useVuelidate(rules, form);
@@ -361,14 +557,14 @@ const paperInsideVariants = computed<RawMaterialVariant[]>(() => {
 
 // ── Raw material selection handlers ──────────────────────────────────────────
 const updatePaperCover = (selectedId: string) => {
-  const mat = rawMaterialsList.value.variants.find(m => m.id === selectedId);
+  const mat = rawMaterialsList.value.find(m => m.id === selectedId);
   form.paperCover = mat?.name ?? '';
   form.paperCoverRawMaterialId = selectedId;
   form.paperCoverVariant = ''; // reset variant when material changes
 };
 
 const updatePaperInside = (selectedId: string) => {
-  const mat = rawMaterialsList.value.variants.find(m => m.id === selectedId);
+  const mat = rawMaterialsList.value.find(m => m.id === selectedId);
   form.paperInside = mat?.name ?? '';
   form.paperInsideRawMaterialId = selectedId;
   form.paperInsideVariant = ''; // reset variant when material changes
@@ -406,6 +602,7 @@ const loadRequestDetails = async () => {
     form.id = details.id;
     requestNumber.value = details.requestNumber || '';
     form.requestCategory = details.requestCategory || '';
+    attachmentList.value = Array.isArray(details.attachmentList) ? details.attachmentList : [];
     form.customer = details.customerName || '';
     form.contactName = details.contactName || '';
     form.phoneNo = details.customerPhoneNumber || details.phoneNo || '';

@@ -221,7 +221,7 @@
                     
                     <NuxtLink
                       v-if="hasPermission('Estimate.Update')"
-                      :to="`/estimates/${estimate.id}`"
+                      :to="`/estimates/new?estimateId=${estimate.id}`"
                       class="w-full flex items-center space-x-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-blue-600"
                     >
                       <FileText class="w-4 h-4" />
