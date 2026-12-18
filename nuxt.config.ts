@@ -27,9 +27,9 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
         proxyApiBaseURL: "https://gpak-api.rhyoliteprime.com/api/services/app/",
-        //proxyApiBaseURL: "http://localhost:5062/api/services/app/",
+        //proxyApiBaseURL: "http://213.165.245.124:5062/api/services/app/",
         proxyApiAuthBaseURL: "https://gpak-api.rhyoliteprime.com/api/",
-        //proxyApiAuthBaseURL: "http://localhost:5062/api/",
+        //proxyApiAuthBaseURL: "http://213.165.245.124:5062/api/",
     }
   },
 
