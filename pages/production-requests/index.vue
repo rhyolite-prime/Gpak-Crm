@@ -333,7 +333,9 @@
         </div>
         
         <div class="p-6">
-          <form class="space-y-4">
+          <WorkflowRuntimePreview v-if="runtimePreviewEnabled && selectedProductionRequest" :request-id="selectedProductionRequest.id" />
+          <form v-else class="space-y-4">
+            <p class="rounded border border-yellow-200 bg-yellow-50 p-3 text-sm text-yellow-800">Legacy workflow mode: stages and actions are inferred and may not reflect the runtime. Confirm the supported rollout policy before making changes.</p>
 
             <!-- Workflow loading state -->
             <div v-if="isWorkflowLoading" class="flex items-center justify-center py-10 text-gray-500">
@@ -501,12 +503,12 @@
           <div class="space-y-6">
             <!-- Status Badge -->
             <div class="flex items-center justify-between">
-              <div v-if="selectedWorkflow" class="text-sm text-gray-500 flex items-center space-x-2">
+              <div v-if="selectedWorkflow && !runtimePreviewEnabled" class="text-sm text-gray-500 flex items-center space-x-2">
                 <GitMerge class="w-4 h-4 text-gray-400" />
                 <span>{{ selectedWorkflow.name }}</span>
               </div>
               <div v-else></div>
-              <span 
+              <span v-if="!runtimePreviewEnabled"
                 class="status-badge text-sm"
                 :class="getStatusColor(selectedProductionRequest.currentStageName)"
               >
@@ -514,8 +516,9 @@
               </span>
             </div>
 
-            <!-- Workflow Progress Tracker -->
-            <div v-if="selectedWorkflow" class="bg-gray-50 rounded-lg p-4 border border-gray-200">
+            <WorkflowRuntimePreview v-if="runtimePreviewEnabled" :request-id="selectedProductionRequest.id" />
+            <!-- Legacy stage ordering is not a runtime progress indicator. -->
+            <div v-if="selectedWorkflow && !runtimePreviewEnabled" class="bg-gray-50 rounded-lg p-4 border border-gray-200">
               <!-- Header row -->
               <div class="flex items-center justify-between mb-3">
                 <div class="flex items-center space-x-2">
@@ -1412,6 +1415,7 @@ import type { ProductionRequest, Staff, RawMaterial, Payment, Estimation, Produc
 import { isEmpty, debounce } from "lodash-es";
 import CountUp from 'vue-countup-v3'
 const { $toast } = useNuxtApp();
+const runtimePreviewEnabled = String(useRuntimeConfig().public.workflowRuntimePreview) === 'true';
 const { hasPermission } = usePermissions();
 
 import { 
@@ -1961,7 +1965,7 @@ const initUpdateStatus = async (productionRequest: ProductionRequest) => {
   modalTitle.value = 'Update Workflow Stage';
 
   // Load workflow transitions
-  if (productionRequest.workflowId) {
+  if (!runtimePreviewEnabled && productionRequest.workflowId) {
     isWorkflowLoading.value = true;
     try {
       selectedWorkflow.value = await getWorkflowDetails(productionRequest.workflowId);
@@ -2122,7 +2126,7 @@ const viewAdRequestDetails = async (productionRequest: ProductionRequest) => {
   modalTitle.value = 'Production Request Details';
 
   // Load workflow so we can show stage progress in the details modal
-  if (productionRequest.workflowId) {
+  if (!runtimePreviewEnabled && productionRequest.workflowId) {
     try {
       selectedWorkflow.value = await getWorkflowDetails(productionRequest.workflowId);
     } catch (e) {
