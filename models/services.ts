@@ -51,6 +51,28 @@ export interface WorkflowTransition {
 }
 
 
+export interface FinishingPrice extends BaseEntityModel { 
+
+    collate: number; 
+    perfectBind: number; 
+    saddleStitch: number; 
+    caseBind: number; 
+    foldingTiers: any[];
+    lamination: any;
+    spot: any;
+
+}
+
+export interface FinishedArtefactSize extends BaseEntityModel { 
+
+    alias: string;
+    length: number; 
+    width: number; 
+    unit: string; 
+}
+
+
+
 export interface ProductionOrder extends BaseEntityModel {
 
   quotationId: string;  

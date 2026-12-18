@@ -86,7 +86,7 @@
     </div>
 
     <!-- Drag Overlay indication -->
-    <div v-if="isDraggingFormula" class="fixed inset-0 z-40 bg-red-500 bg-opacity-10 pointer-events-none transition-opacity"></div>
+    <div v-if="isDraggingFormula" class="fixed inset-0 z-40 bg-red-500/10 pointer-events-none transition-opacity"></div>
 
 
     <div class="bg-white shadow rounded-lg overflow-hidden" id="estimate-form">
@@ -263,7 +263,7 @@
                                             </div>
                                         </td>
                                         <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-500 w-24">
-                                            <input v-model.number="item.quantity" disabled type="number" min="0" class="table-input text-right bg-gray-100 text-gray-500 border-transparent" />
+                                            <input v-model.number="item.quantity" @input="item.quantityManuallyEdited = true" type="number" min="0" step="any" class="table-input text-right" aria-label="Percentage quantity" />
                                         </td>
                                         <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-500 w-32">
                                             <input v-model.number="item.unitPrice" type="number" min="0" step="0.01" class="table-input text-right" />
@@ -298,6 +298,7 @@
                                                       </optgroup>
                                                   </select>
                                               </div>
+                                              <button v-if="item.quantityManuallyEdited" type="button" class="text-xs font-medium text-blue-700 hover:text-blue-900" @click="item.quantityManuallyEdited = false; recalculateAllFormulas()">Use calculated quantity</button>
                                           </div>
                                        </td>
                                     </tr>
@@ -692,7 +693,8 @@ const recalculateAllFormulas = () => {
                  
                  item.formulaOutput = roundedResult; // Keep track of latest calculation
 
-                 if (item.quantity !== roundedResult) {
+                 // Keep a manually entered quantity when other inputs trigger recalculation.
+                 if (!item.quantityManuallyEdited && item.quantity !== roundedResult) {
                      item.quantity = roundedResult;
                      hasChanged = true;
                  }
@@ -1011,6 +1013,8 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+@reference "tailwindcss";
+@config "~/tailwind.config.js";
 .input-field {
     @apply mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-red-500 focus:ring-red-500 sm:text-sm;
     padding: 0.5rem 0.75rem;
