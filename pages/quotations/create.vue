@@ -18,8 +18,10 @@
         <button v-if="isPreviewMode" @click="sendEmail" :disabled="sendingEmail || isSubmitting" class="px-4 py-2 border border-blue-600 text-blue-600 rounded hover:bg-blue-50 disabled:opacity-50 flex items-center gap-2">
           <Send class="w-4 h-4" /> <span v-if="sendingEmail" class="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-blue-600"></span> {{ sendingEmail ? 'Processing...' : 'Send via Email' }}
         </button>
-        <button v-if="isPreviewMode" @click="downloadPDF" class="px-4 py-2 border border-red-600 text-red-600 rounded hover:bg-red-50 flex items-center gap-2">
-          <Download class="w-4 h-4" /> Download PDF
+        <button v-if="estimate" @click="downloadPDF" :disabled="downloadingPdf || isSubmitting" class="px-4 py-2 border border-red-600 text-red-600 rounded hover:bg-red-50 disabled:opacity-50 flex items-center gap-2">
+          <span v-if="downloadingPdf" class="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-red-600"></span>
+          <Download v-else class="w-4 h-4" />
+          {{ downloadingPdf ? 'Generating PDF...' : 'Download PDF' }}
         </button>
         <button v-if="isPreviewMode" @click="submitQuotation" :disabled="isSubmitting" class="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 disabled:opacity-50 flex items-center gap-2">
           <span v-if="isSubmitting" class="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-white"></span>
@@ -69,15 +71,21 @@
         <table class="w-full text-sm text-left">
           <thead class="border-b border-gray-400 font-bold uppercase bg-gray-50">
             <tr>
-              <th class="p-3 border-r border-gray-400 w-1/3">DESC.</th>
-              <th class="p-3 border-r border-gray-400 w-1/3">Size(MM)</th>
-              <th class="p-3 border-r border-gray-400 w-1/3">Paper GSM</th>
-              <th class="p-3 border-r border-gray-400 w-1/3">COLOUR</th>
+              <th class="p-3 border-r border-gray-400">DESC.</th>
+              <th class="p-3 border-r border-gray-400">Size(MM)</th>
+              <th class="p-3 border-r border-gray-400">Paper GSM</th>
+              <th class="p-3 border-r border-gray-400">COLOUR</th>
               <th class="p-3 border-r border-gray-400 text-center">QTY</th>
-              <th class="p-3 border-r border-gray-400 text-right">UNIT (GH¢)</th>
-              <th v-if="nhilTaxRate > 0" class="p-3 border-r border-gray-400 text-right">{{ nhilTaxRate }}%<br>NHIL/GETFL</th>
+              <th class="p-3 border-r border-gray-400 text-right">UNIT (GHS)</th>
+              <template v-if="isSeparateTaxes">
+                <th v-if="nhisTaxRate > 0" class="p-3 border-r border-gray-400 text-right">{{ nhisTaxRate }}%<br>NHIS</th>
+                <th v-if="getFundTaxRate > 0" class="p-3 border-r border-gray-400 text-right">{{ getFundTaxRate }}%<br>GETFUND</th>
+              </template>
+              <template v-else-if="nhilTaxRate > 0">
+                <th class="p-3 border-r border-gray-400 text-right">{{ nhilTaxRate }}%<br>NHIL/GETFL</th>
+              </template>
               <th v-if="vatTaxRate > 0" class="p-3 border-r border-gray-400 text-right">{{ vatTaxRate }}%<br>VAT</th>
-              <th class="p-3 text-right">TOTAL (GH¢)</th>
+              <th class="p-3 text-right">TOTAL (GHS)</th>
             </tr>
           </thead>
           <tbody>
@@ -88,9 +96,19 @@
               <td class="p-3 border-r border-gray-400 align-top whitespace-pre-wrap">{{ item.colour }}</td>
               <td class="p-3 border-r border-gray-400 text-center align-top">{{ item.quantity }}</td>
               <td class="p-3 border-r border-gray-400 text-right align-top">{{ formatCurrency(item.unitPrice) }}</td>
-              <td v-if="nhilTaxRate > 0" class="p-3 border-r border-gray-400 text-right align-top">
-                {{ _currency(item.getflNhil) }}
-              </td>
+              <template v-if="isSeparateTaxes">
+                <td v-if="nhisTaxRate > 0" class="p-3 border-r border-gray-400 text-right align-top">
+                  {{ _currency(item.nhisTax) }}
+                </td>
+                <td v-if="getFundTaxRate > 0" class="p-3 border-r border-gray-400 text-right align-top">
+                  {{ _currency(item.getFundTax) }}
+                </td>
+              </template>
+              <template v-else-if="nhilTaxRate > 0">
+                <td class="p-3 border-r border-gray-400 text-right align-top">
+                  {{ _currency(item.getflNhil) }}
+                </td>
+              </template>
               <td v-if="vatTaxRate > 0" class="p-3 border-r border-gray-400 text-right align-top">
                 {{ _currency(item.vatTax) }}
               </td>
@@ -99,7 +117,7 @@
               </td>
             </tr>
             <tr class="font-bold border-t-2 border-gray-400">
-               <td class="p-3 border-r border-gray-400 text-right uppercase" colspan="8">Total Amount</td>
+               <td class="p-3 border-r border-gray-400 text-right uppercase" :colspan="tableColspan">Total Amount</td>
                <td class="p-3 text-right text-lg">{{ formatCurrency(totalEstimatedCost) }}</td>
             </tr>
           </tbody>
@@ -246,8 +264,14 @@
               <th class="border border-black p-1">COLOUR</th>
               <th class="border border-black p-1">QTY</th>
               <th class="border border-black p-1">UNIT<br>(GHS)</th>
-              <th class="border border-black p-1">{{ nhilTaxRate }}%<br>NHIL/<br>GETF/<br>COVID</th>
-              <th class="border border-black p-1">{{ vatTaxRate }}%<br>VAT</th>
+              <template v-if="isSeparateTaxes">
+                <th v-if="nhisTaxRate > 0" class="border border-black p-1">{{ nhisTaxRate }}%<br>NHIS</th>
+                <th v-if="getFundTaxRate > 0" class="border border-black p-1">{{ getFundTaxRate }}%<br>GETFUND</th>
+              </template>
+              <template v-else-if="nhilTaxRate > 0">
+                <th class="border border-black p-1">{{ nhilTaxRate }}%<br>NHIL/<br>GETFL</th>
+              </template>
+              <th v-if="vatTaxRate > 0" class="border border-black p-1">{{ vatTaxRate }}%<br>VAT</th>
               <th class="border border-black p-1">TOTAL<br>(GHS)</th>
             </tr>
           </thead>
@@ -259,12 +283,20 @@
               <td class="border border-black p-2">{{ item.size }}</td>
               <td class="border border-black p-2">{{ item.paperGsm }}</td>
               <td class="border border-black p-2">{{ item.colour }}</td>
-              <td class="border border-black p-2">{{  _currency(item.getflNhil)  }}</td>
-              <td class="border border-black p-2">{{ _currency(item.vatTax) }}</td>
-              <td class="border border-black p-2 font-bold">{{ _currency(item.unitPrice) }}</td>
+              <td class="border border-black p-2 text-center">{{ item.quantity }}</td>
+              <td class="border border-black p-2 text-right">{{ formatCurrency(item.unitPrice) }}</td>
+              <template v-if="isSeparateTaxes">
+                <td v-if="nhisTaxRate > 0" class="border border-black p-2 text-right">{{ _currency(item.nhisTax) }}</td>
+                <td v-if="getFundTaxRate > 0" class="border border-black p-2 text-right">{{ _currency(item.getFundTax) }}</td>
+              </template>
+              <template v-else-if="nhilTaxRate > 0">
+                <td class="border border-black p-2 text-right">{{ _currency(item.getflNhil) }}</td>
+              </template>
+              <td v-if="vatTaxRate > 0" class="border border-black p-2 text-right">{{ _currency(item.vatTax) }}</td>
+              <td class="border border-black p-2 text-right font-bold">{{ _currency(item.unitPrice) }}</td>
             </tr>
             <tr class="font-bold border-t-2 border-black bg-gray-50">
-               <td class="border border-black p-2 text-right uppercase" colspan="8">Total Amount</td>
+               <td class="border border-black p-2 text-right uppercase" :colspan="tableColspan">Total Amount</td>
                <td class="border border-black p-2 text-right text-sm">{{ formatCurrency(totalEstimatedCost) }}</td>
             </tr>
           </tbody>
@@ -338,11 +370,12 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, nextTick } from 'vue';
 import { useRoute, useRouter, useNuxtApp, useHead } from '#app';
 import { getEstimateDetails } from '~/services/estimates';
 import { createQuotation } from '~/services/quotations';
 import { getSignatories } from '~/services/signatories';
+import { exportElementToPdf } from '~/utils/pdfExport';
 import type { Signatory } from '~/models';
 import { ArrowLeft, Download, Send, Eye, Edit2 } from 'lucide-vue-next';
 
@@ -361,6 +394,7 @@ const estimateIds = estimateIdsParam ? estimateIdsParam.split(',') : (estimateId
 const isLoading = ref(true);
 const isSubmitting = ref(false);
 const sendingEmail = ref(false);
+const downloadingPdf = ref(false);
 const isPreviewMode = ref(false);
 const estimates = ref<any[]>([]);
 const estimate = computed(() => estimates.value.length > 0 ? estimates.value[0] : null);
@@ -416,16 +450,49 @@ const currentDate = computed(() => {
   return new Date().toLocaleDateString('en-US', options).toUpperCase();
 });
 
+const nhisTaxRate = computed(() => {
+  if (!estimate.value?.taxes) return 2.5;
+  const tax = estimate.value.taxes.find((t: any) => t.taxName === 'NHIS' || (t.taxName.includes('NHIS') && !t.taxName.includes('GETFUND')));
+  return tax ? tax.rate : 2.5;
+});
+
+const getFundTaxRate = computed(() => {
+  if (!estimate.value?.taxes) return 2.5;
+  const tax = estimate.value.taxes.find((t: any) => t.taxName === 'GETFUND' || (t.taxName.includes('GETFUND') && !t.taxName.includes('NHIS')));
+  return tax ? tax.rate : 2.5;
+});
+
 const nhilTaxRate = computed(() => {
   if (!estimate.value?.taxes) return 0;
-  const tax = estimate.value.taxes.find((t: any) => t.taxName.includes('NHIL') || t.taxName.includes('GETFUND') || t.taxName.includes('COVID'));
-  return tax ? tax.rate : 6;
+  const tax = estimate.value.taxes.find((t: any) => (t.taxName.includes('NHIL') || t.taxName.includes('NHIS')) && t.taxName.includes('GETFUND'));
+  return tax ? tax.rate : 0;
+});
+
+const isSeparateTaxes = computed(() => {
+  if (!estimate.value?.taxes || estimate.value.taxes.length === 0) return true;
+  const hasNhis = estimate.value.taxes.some((t: any) => t.taxName === 'NHIS' || (t.taxName.includes('NHIS') && !t.taxName.includes('GETFUND')));
+  const hasGetFund = estimate.value.taxes.some((t: any) => t.taxName === 'GETFUND' || (t.taxName.includes('GETFUND') && !t.taxName.includes('NHIS')));
+  if (hasNhis || hasGetFund) return true;
+  if (nhilTaxRate.value > 0) return false;
+  return true;
 });
 
 const vatTaxRate = computed(() => {
-  if (!estimate.value?.taxes) return 0;
+  if (!estimate.value?.taxes) return 15;
   const tax = estimate.value.taxes.find((t: any) => t.taxName.includes('VAT'));
   return tax ? tax.rate : 15;
+});
+
+const tableColspan = computed(() => {
+  let count = 6; // DESC, Size, Paper GSM, COLOUR, QTY, UNIT
+  if (isSeparateTaxes.value) {
+    if (nhisTaxRate.value > 0) count++;
+    if (getFundTaxRate.value > 0) count++;
+  } else if (nhilTaxRate.value > 0) {
+    count++;
+  }
+  if (vatTaxRate.value > 0) count++;
+  return count;
 });
 
 const loadSignatories = async () => {
@@ -467,8 +534,15 @@ const loadEstimate = async () => {
     quotationDetails.value = [];
     
     for (const est of validResults) {
-      const nhil = est.taxes?.find((tax: any) => tax.taxName.includes('NHIS') || tax.taxName.includes('GETFUND') || tax.taxName.includes('COVID'));
+      const nhis = est.taxes?.find((tax: any) => tax.taxName === 'NHIS' || (tax.taxName.includes('NHIS') && !tax.taxName.includes('GETFUND')));
+      const getfund = est.taxes?.find((tax: any) => tax.taxName === 'GETFUND' || (tax.taxName.includes('GETFUND') && !tax.taxName.includes('NHIS')));
+      const combined = est.taxes?.find((tax: any) => (tax.taxName.includes('NHIS') || tax.taxName.includes('NHIL')) && tax.taxName.includes('GETFUND'));
       const vat = est.taxes?.find((tax: any) => tax.taxName.includes('VAT'));
+
+      const nhisAmount = nhis ? nhis.taxAmount : (combined ? combined.taxAmount / 2 : (est.summary?.totalExclVat ? est.summary.totalExclVat * 0.025 : 0));
+      const getFundAmount = getfund ? getfund.taxAmount : (combined ? combined.taxAmount / 2 : (est.summary?.totalExclVat ? est.summary.totalExclVat * 0.025 : 0));
+      const combinedAmount = combined ? combined.taxAmount : ((nhis?.taxAmount || 0) + (getfund?.taxAmount || 0));
+      const vatAmount = vat ? vat.taxAmount : (est.summary?.vatAmount ?? (est.summary?.totalExclVat ? est.summary.totalExclVat * 0.15 : 0));
 
       // Instead of hardcoding paperInside, we'll try to use sizes/colors from estimate if they still exist or fallback.
       quotationDetails.value.push({ 
@@ -478,8 +552,10 @@ const loadEstimate = async () => {
         colour: est.noOfColoursText ? `${est.noOfColoursText}/${est.noOfColoursCover}` : 'N/A', 
         quantity: est.pages ? `${est.quantity}/${est.pages} pages` : `${est.quantity}`, 
         unitPrice: est.estimatedCost, 
-        getflNhil: nhil ? nhil.taxAmount : 0, 
-        vatTax: vat ? vat.taxAmount : 0 
+        nhisTax: nhisAmount,
+        getFundTax: getFundAmount,
+        getflNhil: combinedAmount, 
+        vatTax: vatAmount 
       });
     }
     
@@ -532,6 +608,7 @@ const submitQuotation = async () => {
       })),
 
       details: quotationDetails.value,
+      taxes: estimate.value.taxes || [],
       
       quotedPrice: totalEstimatedCost.value,
       discount: totalDiscount.value,
@@ -561,22 +638,37 @@ const submitQuotation = async () => {
 };
 
 const downloadPDF = async () => {
-  if (typeof window === 'undefined') return;
-  
-  const element = document.getElementById('quotation-print-area');
-  if (!element) return;
-  
-  const html2pdf = (await import('html2pdf.js')).default;
-  
-  const opt = {
-    margin: 0, 
-    filename: `Quotation_Preview.pdf`,
-    image: { type: 'jpeg', quality: 0.98 },
-    html2canvas: { scale: 2, useCORS: true },
-    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-  };
+  if (typeof window === 'undefined' || !estimate.value || downloadingPdf.value) return;
 
-  html2pdf().from(element).set(opt).save();
+  downloadingPdf.value = true;
+  const wasPreviewMode = isPreviewMode.value;
+
+  try {
+    if (!wasPreviewMode) {
+      isPreviewMode.value = true;
+      await nextTick();
+    }
+
+    const element = document.getElementById('quotation-print-area');
+    if (!element) {
+      throw new Error('Quotation preview area not found.');
+    }
+
+    $toast.info('Generating PDF...');
+    const estimateLabel = estimate.value.estimateNumber || 'Preview';
+    await exportElementToPdf(element, {
+      filename: `Quotation_${estimateLabel}.pdf`,
+    });
+    $toast.success('Quotation PDF downloaded successfully');
+  } catch (error) {
+    console.error('Error downloading quotation PDF:', error);
+    $toast.error('Failed to download quotation PDF.');
+  } finally {
+    if (!wasPreviewMode) {
+      isPreviewMode.value = false;
+    }
+    downloadingPdf.value = false;
+  }
 };
 
 const sendEmail = async () => {
@@ -593,6 +685,10 @@ onMounted(() => {
 <style scoped>
 #quotation-print-area {
     font-family: 'Times New Roman', Times, serif;
+}
+#quotation-print-area tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
 }
 @media print {
   @page { margin: 0.5cm; }

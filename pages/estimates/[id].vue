@@ -115,11 +115,11 @@
     <div v-else-if="isWorkflowLoading" class="mb-6 h-24 bg-gray-100 animate-pulse rounded-lg border border-gray-200"></div>
 
     <!-- Drag Overlay indication -->
-    <div v-if="isDraggingFormula" class="fixed inset-0 z-40 bg-red-500 bg-opacity-10 pointer-events-none transition-opacity"></div>
+    <div v-if="isDraggingFormula" class="fixed inset-0 z-40 bg-red-500/10 pointer-events-none transition-opacity"></div>
 
     <div class="relative bg-white shadow rounded-lg overflow-hidden" id="estimate-form">
       <!-- Loader -->
-      <div v-if="isShimmerLoading" class="absolute inset-0 bg-white bg-opacity-75 flex items-center justify-center z-50 rounded-lg">
+      <div v-if="isShimmerLoading" class="absolute inset-0 bg-white/75 flex items-center justify-center z-50 rounded-lg">
         <div class="animate-spin rounded-full h-16 w-16 border-t-2 border-b-2 border-red-600"></div>
       </div>
       <div class="p-6">
@@ -292,7 +292,7 @@
                                             </div>
                                         </td>
                                         <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-500 w-24">
-                                            <input v-model.number="item.quantity" disabled type="number" min="0" class="table-input text-right bg-gray-100 text-gray-500 border-transparent" />
+                                            <input v-model.number="item.quantity" @input="item.quantityManuallyEdited = true" type="number" min="0" step="any" class="table-input text-right" aria-label="Percentage quantity" />
                                         </td>
                                         <td class="whitespace-nowrap px-3 py-4 text-sm text-gray-500 w-32">
                                             <input v-model.number="item.unitPrice" type="number" min="0" step="0.01" class="table-input text-right" />
@@ -327,6 +327,7 @@
                                                       </optgroup>
                                                   </select>
                                               </div>
+                                              <button v-if="item.quantityManuallyEdited" type="button" class="text-xs font-medium text-blue-700 hover:text-blue-900" @click="item.quantityManuallyEdited = false; recalculateAllFormulas()">Use calculated quantity</button>
                                           </div>
                                        </td>
                                     </tr>
@@ -440,6 +441,7 @@
 </template>
 
 <script setup lang="ts">
+import { isNewEstimate } from '~/utils/estimateSnapshot';
 import { Plus, Trash2, Download, Calculator, Zap, Link2, ArrowRightLeft, Loader2, GitMerge, Check, ArrowRight, ChevronRight, RefreshCw } from 'lucide-vue-next';
 import type { FormulaVariable, Formula, Workflow, ProductionRequest } from "~/models";
 const { $toast } = useNuxtApp();
@@ -752,7 +754,7 @@ const recalculateAllFormulas = () => {
                  
                  item.formulaOutput = roundedResult; // Keep track of latest calculation
 
-                 if (item.quantity !== roundedResult) {
+                 if (!item.quantityManuallyEdited && item.quantity !== roundedResult) {
                      item.quantity = roundedResult;
                      hasChanged = true;
                  }
@@ -933,6 +935,10 @@ const loadEstimateDetails = async (id: string) => {
     try {
         const data = await getEstimateDetails(id);
         if (data) {
+            if (isNewEstimate(data.variables)) {
+                await router.replace({ path: '/estimates/new', query: { estimateId: id } });
+                return true;
+            }
             form.id = data.id || id;
             form.businessName = data.businessName || '';
             form.jobName = data.jobName || '';
@@ -1078,7 +1084,7 @@ onMounted(async () => {
         await getAllVariables();
 
         if (id) {
-            await loadEstimateDetails(id);
+            if (await loadEstimateDetails(id)) return;
         }
 
         // After loading the estimate, fetch the associated production request's workflow
@@ -1104,6 +1110,8 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+@reference "tailwindcss";
+@config "~/tailwind.config.js";
 .input-field {
     @apply mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-red-500 focus:ring-red-500 sm:text-sm;
     padding: 0.5rem 0.75rem;

@@ -38,6 +38,7 @@
       Loading production request...
     </div>
 
+    <p v-if="estimateLoadError" role="alert" class="mb-6 rounded border border-red-300 bg-red-50 p-4 text-sm text-red-800">{{ estimateLoadError }}</p>
     <form @submit.prevent="saveEstimate">
       <!-- BASIC INFO -->
       <section class="mb-8">
@@ -70,8 +71,14 @@
           </div>
           <div class="grid grid-cols-2 gap-4">
             <div class="flex flex-col gap-1">
-              <label class="text-sm font-semibold text-gray-700">Size</label>
-              <input v-model="form.size" type="text" class="w-full border border-gray-300 rounded p-2 focus:ring-red-500 focus:border-red-500 bg-white" />
+              <label for="estimate-size" class="text-sm font-semibold text-gray-700">Size</label>
+              <select id="estimate-size" v-model="form.size" :disabled="isLoadingSizes" class="w-full border border-gray-300 rounded p-2 focus:ring-red-500 focus:border-red-500 bg-white">
+                <option value="">{{ isLoadingSizes ? 'Loading sizes…' : 'Select a size' }}</option>
+                <option v-if="form.size && !sizeOptions.some(size => formatFinishedArtefactSize(size) === form.size)" :value="form.size">{{ form.size }} (existing size)</option>
+                <option v-for="size in sizeOptions" :key="size.id" :value="formatFinishedArtefactSize(size)">{{ formatFinishedArtefactSize(size) }}</option>
+              </select>
+              <p v-if="sizeLoadError" role="alert" class="text-xs text-red-700">Unable to load sizes. <button type="button" class="font-semibold underline" @click="loadSizeOptions">Try again</button></p>
+              <p v-else-if="!isLoadingSizes && !sizeOptions.length" class="text-xs text-gray-500">No finished sizes available. Add one in setups.</p>
             </div>
             <div class="flex flex-col gap-1">
               <label class="text-sm font-semibold text-gray-700">Pages</label>
@@ -138,9 +145,11 @@
 
       <!-- ESTIMATE TABLE -->
       <section class="mb-8">
+        
         <div class="flex justify-between items-end mb-4">
           <h3 class="text-sm font-bold uppercase tracking-wider text-gray-700 border-b-2 border-red-600 pb-2 inline-block">Estimation Sheet</h3>
         </div>
+        
         <div class="overflow-x-auto border border-gray-200 rounded-lg">
           <table class="min-w-full divide-y divide-gray-200">
             <thead class="bg-gray-100">
@@ -173,7 +182,9 @@
                           <input v-model="row.description" type="text" class="flex-1 border-transparent bg-transparent rounded p-1 focus:border-blue-400 focus:ring-blue-400 text-sm font-medium" placeholder="Label (e.g. 10% added)" />
                         </div>
                       </td>
-                      <td class="px-4 py-2 text-center text-gray-400 text-xs">—</td>
+                      <td class="px-4 py-2">
+                        <input v-model.number="row.quantity" @input="row.quantityManuallyEdited = true" type="number" min="0" step="any" aria-label="Percentage quantity" class="w-full border border-gray-300 rounded p-1 text-right text-sm focus:ring-blue-400 focus:border-blue-400" />
+                      </td>
                       <td class="px-4 py-2">
                         <div class="flex items-center justify-end gap-1">
                           <input v-model.number="row.percentageRate" @input="recalcPercentageRow(row)" type="number" step="0.1" class="w-14 border border-blue-200 bg-white rounded p-1 text-right text-xs focus:ring-blue-400 focus:border-blue-400" />
@@ -200,6 +211,7 @@
                               {{ target.description || '(untitled)' }}
                             </option>
                           </select>
+                          <button v-if="row.quantityManuallyEdited" type="button" class="font-medium text-blue-700 hover:text-blue-900" @click="row.quantityManuallyEdited = false; recalcPercentageRow(row)">Use calculated quantity</button>
                         </div>
                       </td>
                     </tr>
@@ -233,7 +245,7 @@
                         <input v-model.number="row.unitPrice" type="number" class="w-full border border-gray-300 rounded p-1 text-right text-sm focus:ring-red-500 focus:border-red-500" step="0.01" />
                       </td>
                       <td class="px-4 py-2 text-right text-sm font-medium text-gray-900">
-                        {{ formatCurrency((row.quantity || 0) * (row.unitPrice || 0)) }}
+                        {{ formatCurrency(lineTotal(row)) }}
                       </td>
                       <td class="px-4 py-2 text-right">
                         <button type="button" @click="removeTableRow(row.id)" class="text-red-500 hover:text-red-700">
@@ -264,26 +276,57 @@
                 <template v-else>
                   <tr v-for="row in getRowsByCategory(category)" :key="row.id" class="hover:bg-gray-50">
                     <td class="px-4 py-2">
-                      <input v-model="row.description" type="text" class="w-full border-transparent bg-transparent rounded p-1 focus:border-red-500 focus:ring-red-500 text-sm" placeholder="Item description" />
+                      <input v-model="row.description" :readonly="!!row.finishingKind || !!row.isFinishingOption" type="text" class="w-full border-transparent bg-transparent rounded p-1 focus:border-red-500 focus:ring-red-500 text-sm" placeholder="Item description" />
+                      <label v-if="row.isFinishingOption && findLaminationOption(row.finishingOptionValue, row.description)" class="mt-1 flex items-center gap-2 text-xs text-gray-600">
+                        Size
+                        <select :value="row.laminateSize || ''" @change="onLaminationSizeChange(row, ($event.target as HTMLSelectElement).value)" aria-label="Lamination size" class="border border-gray-200 rounded px-2 py-1 text-xs text-gray-600 bg-gray-50 focus:ring-red-400 focus:border-red-400">
+                          <option value="">— Size —</option>
+                          <option v-if="row.laminateSize && !laminationSizesForRow(row).includes(row.laminateSize)" :value="row.laminateSize">{{ row.laminateSize }} mm (not configured)</option>
+                          <option v-for="size in laminationSizesForRow(row)" :key="size" :value="size">{{ size }} mm{{ laminationUnitPrice(finishingPrices, findLaminationOption(row.finishingOptionValue, row.description)?.value.slice('lamination:'.length) || '', size) == null ? ' (price not set)' : '' }}</option>
+                        </select>
+                      </label>
+                      <label v-if="row.finishingKind === 'lamination'" class="mt-1 flex items-center gap-2 text-xs text-gray-600">Size
+                        <select v-model="finishingSelection.laminateSize" aria-label="Lamination size" class="border border-gray-200 rounded px-2 py-1 text-xs text-gray-600 bg-gray-50 focus:ring-red-400 focus:border-red-400">
+                          <option value="">— Size —</option>
+                          <option v-if="finishingSelection.laminateSize && !laminationSizes(finishingPrices, finishingSelection.laminateType).includes(finishingSelection.laminateSize)" :value="finishingSelection.laminateSize">{{ finishingSelection.laminateSize }} mm (not configured)</option>
+                          <option v-for="size in laminationSizes(finishingPrices, finishingSelection.laminateType)" :key="size" :value="size">{{ size }} mm{{ laminationUnitPrice(finishingPrices, finishingSelection.laminateType, size) == null ? ' (price not set)' : '' }}</option>
+                        </select>
+                      </label>
+                      <label v-if="row.finishingKind === 'spot'" class="mt-1 flex items-center gap-2 text-xs text-gray-600">Job overs <input v-model.number="finishingSelection.spotOvers" type="number" min="0" step="1" aria-label="Spot finish job overs" class="w-24 border border-gray-300 px-2 py-1" /></label>
                     </td>
                     <td class="px-4 py-2">
-                      <input v-model.number="row.quantity" type="number" class="w-full border border-gray-300 rounded p-1 text-right text-sm focus:ring-red-500 focus:border-red-500" step="0.01" />
+                      <input v-model.number="row.quantity" :readonly="!!row.finishingKind" type="number" class="w-full border border-gray-300 rounded p-1 text-right text-sm focus:ring-red-500 focus:border-red-500" step="0.01" />
                     </td>
                     <td class="px-4 py-2">
-                      <input v-model.number="row.unitPrice" type="number" class="w-full border border-gray-300 rounded p-1 text-right text-sm focus:ring-red-500 focus:border-red-500" step="0.01" />
+                      <input v-model.number="row.unitPrice" :readonly="!!row.finishingKind" :placeholder="row.finishingKind ? 'Not set' : ''" type="number" class="w-full border border-gray-300 rounded p-1 text-right text-sm focus:ring-red-500 focus:border-red-500" step="any" />
                     </td>
                     <td class="px-4 py-2 text-right text-sm font-medium text-gray-900">
-                      {{ formatCurrency((row.quantity || 0) * (row.unitPrice || 0)) }}
+                      {{ formatCurrency(lineTotal(row)) }}
                     </td>
                     <td class="px-4 py-2 text-right">
-                      <button type="button" @click="removeTableRow(row.id)" class="text-red-500 hover:text-red-700">
+                      <button v-if="!row.finishingKind" type="button" @click="removeTableRow(row.id)" class="text-red-500 hover:text-red-700">
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                       </button>
                     </td>
                   </tr>
                   <tr>
                     <td colspan="5" class="px-6 py-2">
-                      <button type="button" @click="addTableRow(category)" class="text-xs text-red-600 hover:text-red-800 font-medium flex items-center">
+                      <template v-if="category === 'Finishing'">
+                        <button v-if="!showFinishingPicker" type="button" class="text-xs font-medium text-red-600 hover:text-red-800" @click="showFinishingPicker = true">+ Add item</button>
+                        <div v-else class="flex flex-wrap items-end gap-2">
+                          <label class="flex flex-col gap-1 text-xs font-semibold text-gray-600">Finishing option
+                            <select v-model="selectedFinishingOption" aria-label="Choose finishing option" class="min-w-56 border border-gray-300 bg-white px-3 py-2 text-sm">
+                              <option value="">Select an option</option>
+                              <optgroup v-for="group in finishingOptionGroups" :key="group.id" :label="group.name">
+                                <option v-for="option in group.options" :key="option.id" :value="`${group.id}:${option.id}`">{{ option.name }}</option>
+                              </optgroup>
+                            </select>
+                          </label>
+                          <button type="button" :disabled="!selectedFinishingOption" class="btn-primary" @click="addFinishingOption">Add</button>
+                          <button type="button" class="btn-secondary" @click="showFinishingPicker = false; selectedFinishingOption = ''">Cancel</button>
+                        </div>
+                      </template>
+                      <button v-else type="button" @click="addTableRow(category)" class="text-xs text-red-600 hover:text-red-800 font-medium flex items-center">
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
                         Add item
                       </button>
@@ -304,10 +347,6 @@
       <section class="flex justify-end mt-8 border-t border-gray-200 pt-8">
         <div class="w-full max-w-md bg-gray-50 p-6 rounded-lg border border-gray-200 shadow-sm">
           <div class="space-y-3">
-            <div class="flex justify-between text-sm text-gray-600">
-              <span>Direct Labour</span>
-              <input v-model.number="form.directLabour" type="number" step="0.01" class="w-24 border border-gray-300 rounded p-1 text-right text-sm focus:ring-red-500 focus:border-red-500" />
-            </div>
             <div class="flex justify-between text-sm text-gray-600 font-medium border-b border-gray-200 pb-2">
               <span>Total Value (Sub Total)</span>
               <span>{{ formatCurrency(subTotal) }}</span>
@@ -329,10 +368,24 @@
             </div>
             <div class="flex justify-between items-center text-sm text-gray-600">
               <span class="flex items-center gap-2">
-                NHIS/GETFUND/VAT (%)
-                <input v-model.number="form.taxPercentage" type="number" step="0.1" class="w-16 border border-gray-300 rounded p-1 text-right text-sm focus:ring-red-500 focus:border-red-500" />
+                NHIS (%)
+                <input v-model.number="form.nhisRate" type="number" step="0.1" class="w-16 border border-gray-300 rounded p-1 text-right text-sm focus:ring-red-500 focus:border-red-500" />
               </span>
-              <span>{{ formatCurrency(taxAmount) }}</span>
+              <span>{{ formatCurrency(nhisAmount) }}</span>
+            </div>
+            <div class="flex justify-between items-center text-sm text-gray-600">
+              <span class="flex items-center gap-2">
+                GETFUND (%)
+                <input v-model.number="form.getFundRate" type="number" step="0.1" class="w-16 border border-gray-300 rounded p-1 text-right text-sm focus:ring-red-500 focus:border-red-500" />
+              </span>
+              <span>{{ formatCurrency(getFundAmount) }}</span>
+            </div>
+            <div class="flex justify-between items-center text-sm text-gray-600">
+              <span class="flex items-center gap-2">
+                VAT (%)
+                <input v-model.number="form.vatRate" type="number" step="0.1" class="w-16 border border-gray-300 rounded p-1 text-right text-sm focus:ring-red-500 focus:border-red-500" />
+              </span>
+              <span>{{ formatCurrency(vatAmount) }}</span>
             </div>
             <div class="flex justify-between text-lg font-bold text-gray-900 border-t-2 border-gray-300 pt-4 mt-4">
               <span>GRAND TOTAL</span>
@@ -345,7 +398,7 @@
       <!-- Actions -->
       <div class="flex justify-end gap-4 mt-8 pt-4 border-t border-gray-200">
         <NuxtLink to="/estimates" class="px-6 py-2 border border-gray-300 rounded text-gray-700 hover:bg-gray-50">Cancel</NuxtLink>
-        <button type="submit" :disabled="isSubmitting" class="px-6 py-2 bg-red-600 text-white rounded hover:bg-red-700 disabled:opacity-50 flex items-center gap-2">
+        <button type="submit" :disabled="isSubmitting || isLoadingRequest || !!estimateLoadError" class="px-6 py-2 bg-red-600 text-white rounded hover:bg-red-700 disabled:opacity-50 flex items-center gap-2">
           <span v-if="isSubmitting" class="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
           {{ isSubmitting ? 'Saving...' : 'Save Estimate' }}
         </button>
@@ -356,8 +409,14 @@
 
 <script setup lang="ts">
 import { useRoute, useRouter, useNuxtApp } from '#app';
+import { ESTIMATE_SNAPSHOT_KEY, buildEstimateSnapshot, readEstimateSnapshot, readComplexVariable } from '~/utils/estimateSnapshot';
+import { finishingOptionGroups, findFinishingOption, findLaminationOption, laminationDescription } from '~/utils/productionFinishingOptions';
+import { emptyFinishingPrices, finishingPricesFromApi, bookworkQuantities, foldingPrice, laminationQuantity, laminationUnitPrice, coverMaterialInputs, toFinishingPricesPayload, laminationSizes, LAMINATION_TYPES, SPOT_TYPES } from '~/utils/finishingPricing';
 import { getProductionRequestDetails } from '~/services/productionRequests';
 import { getRawMaterials } from '~/services/rawMaterials';
+import { getFinishedArtefactSizes } from '~/services/finishedArtefactSizes';
+import { fetchAllFinishedArtefactSizes, formatFinishedArtefactSize } from '~/utils/finishedArtefactSizeOptions';
+import type { FinishedArtefactSize } from '~/models';
 import { createProductionEstimate, updateProductionEstimate, getEstimateDetails } from '~/services/estimates';
 
 const { $toast } = useNuxtApp();
@@ -366,11 +425,28 @@ const route = useRoute();
 
 // ── State ─────────────────────────────────────────────────────────────────────
 const isSubmitting = ref(false);
-const isLoadingRequest = ref(false);
+const isHydrating = ref(false);
+const estimateLoadError = ref('');
+const isLoadingRequest = ref(!!route.query.estimateId);
 const prodRequestId = ref('');
 const estimateId = ref('');        // populated when editing an existing estimate
 const productionRequest = ref<any>(null);
 const inventoryItems = ref<any[]>([]);
+const sizeOptions = ref<FinishedArtefactSize[]>([]);
+const isLoadingSizes = ref(true);
+const sizeLoadError = ref(false);
+const loadSizeOptions = async () => {
+  isLoadingSizes.value = true;
+  sizeLoadError.value = false;
+  try {
+    sizeOptions.value = await fetchAllFinishedArtefactSizes(getFinishedArtefactSizes);
+  } catch (error) {
+    console.error('Unable to load finished artefact sizes:', error);
+    sizeLoadError.value = true;
+  } finally {
+    isLoadingSizes.value = false;
+  }
+};
 
 const getTodayFormatted = () => {
   const today = new Date();
@@ -397,6 +473,11 @@ interface TableRow {
   percentageRate?: number;
   percentageTarget?: string;
   computedTotal?: number;
+  quantityManuallyEdited?: boolean;
+  finishingKind?: string;
+  isFinishingOption?: boolean;
+  finishingOptionValue?: string;
+  laminateSize?: string;
 }
 
 interface SummaryField {
@@ -404,6 +485,22 @@ interface SummaryField {
   label?: string;
   key?: string;
 }
+
+const finishingPrices = ref(emptyFinishingPrices());
+const isLoadingFinishingPrices = ref(false);
+const refreshFinishingPrices = async () => {
+  isLoadingFinishingPrices.value = true;
+  try {
+    const result = await getFinishingPrices();
+    finishingPrices.value = finishingPricesFromApi(result) ?? emptyFinishingPrices();
+  } catch (error) {
+    console.error('Unable to load finishing prices:', error);
+    $toast.error('Unable to load finishing prices from the server. Please retry.');
+  } finally {
+    isLoadingFinishingPrices.value = false;
+  }
+};
+const finishingSelection = reactive({ binding: '', surface: '', laminateType: 'gloss', laminateSize: '460', spotType: '3d-matt', spotOvers: 0 });
 
 const categories = [
   'Paper info',
@@ -433,8 +530,10 @@ const form = reactive({
   wasteFactor: 0.1 as number,
   summaries: [] as SummaryField[],
   tableRows: [] as TableRow[],
-  directLabour: 0.05,
   marginPercentage: 35.00,
+  nhisRate: 2.5,
+  getFundRate: 2.5,
+  vatRate: 15.0,
   taxPercentage: 20.0,
 });
 
@@ -478,10 +577,8 @@ const templateConfigs = {
       { description: 'Printing Inside', quantity: null, unitPrice: null, category: 'Printing' },
       { description: 'Printing Cover', quantity: null, unitPrice: null, category: 'Printing' },
       { description: 'Sewing', quantity: null, unitPrice: null, category: 'Finishing' },
-      { description: 'Folding', quantity: null, unitPrice: null, category: 'Finishing' },
-      { description: 'Collate', quantity: null, unitPrice: null, category: 'Finishing' },
-      { description: 'Gloss Laminate (460)', quantity: null, unitPrice: null, category: 'Finishing' },
-      { description: 'Perfect bind', quantity: null, unitPrice: null, category: 'Finishing' },
+      { description: 'Folding', quantity: null, unitPrice: null, category: 'Finishing', finishingKind: 'folding' },
+      { description: 'Collate', quantity: null, unitPrice: null, category: 'Finishing', finishingKind: 'collate' },
       { description: 'Cost of Sample', quantity: null, unitPrice: null, category: 'Logistics & Misc' },
       { description: 'Delivery', quantity: null, unitPrice: null, category: 'Logistics & Misc' },
       { description: 'Parcelling and sorting', quantity: null, unitPrice: null, category: 'Logistics & Misc' },
@@ -529,6 +626,7 @@ const onTemplateChange = () => {
 
 // Watch basic info to auto-compute summary fields for bookwork
 watch([() => form.pages, () => form.pagesToView, () => form.pagesOut, () => form.noOfColoursCover, () => form.noOfColoursText, () => form.quantity, () => form.noOfCoversPerSheet, () => form.noOfInsidePlates, () => form.noOfCoverPlates, () => form.wasteFactor, () => form.noOfCoverSides ], () => {
+  if (isHydrating.value) return;
   if (form.templateType === 'bookwork') {
     const s1 = form.summaries.find(s => s.key === 'pagesInfo');
     if (s1) {
@@ -542,7 +640,7 @@ watch([() => form.pages, () => form.pagesToView, () => form.pagesOut, () => form
       const cCover = form.noOfColoursCover || 0;
       s2.value = `${cInside}-Color inside, ${cCover}-colour cover`;
     }
-    const pagesInaSectionInside = (form.pages || 0) / (form.pagesToView * form.pagesOut);
+    const pagesInaSectionInside = form.pagesToView && form.pagesOut ? (form.pages || 0) / (form.pagesToView * form.pagesOut) : 0;
     const s4 = form.summaries.find(s => s.key === 'pagesInaSection');
     if (s4) s4.value = pagesInaSectionInside.toString();
     
@@ -622,50 +720,70 @@ watch([() => form.pages, () => form.pagesToView, () => form.pagesOut, () => form
     sewingRow.quantity = form.quantity || 0;
   }
 
-  // Folding Qty = Printing Inside Qty / 8  (charged per 8-unit batch)
-  const FOLDING_BATCH = 8;
-  const printingInsideQty = (() => {
-    const pages = form.pages || 0;
-    const pps = form.noOfInsidePlates || 1;
-    const qty = form.quantity || 0;
-    return (pages / pps) * (qty / 500);
-  })();
-  const foldingRow = form.tableRows.find(
-    r => r.category === 'Finishing' && r.description.toLowerCase().includes('folding')
-  );
-  if (foldingRow) {
-    foldingRow.quantity = printingInsideQty / FOLDING_BATCH;
-  }
 
-  // Collate Qty = Folding Qty × 1000
-  const collateRow = form.tableRows.find(
-    r => r.category === 'Finishing' && r.description.toLowerCase().includes('collate')
-  );
-  if (collateRow) {
-    const foldingQty = printingInsideQty / FOLDING_BATCH;
-    collateRow.quantity = foldingQty * 1000;
-  }
-
-  // Laminate Qty = Cover Sheets × (1 + waste factor)
-  // Cover Sheets = Quantity / No. of Covers Per Sheet
-  const laminateRow = form.tableRows.find(
-    r => r.category === 'Finishing' && r.description.toLowerCase().includes('laminate')
-  );
-  if (laminateRow) {
-    const qty = form.quantity || 0;
-    const coversPerSheet = form.noOfCoversPerSheet || 1;
-    const coverSheets = qty / coversPerSheet;
-    laminateRow.quantity = coverSheets * (1 + (form.wasteFactor || 0));
-  }
-
-  // Perfect Bind Qty = Pages × Quantity
-  const perfectBindRow = form.tableRows.find(
-    r => r.category === 'Finishing' && r.description.toLowerCase().includes('perfect bind')
-  );
-  if (perfectBindRow) {
-    perfectBindRow.quantity = (form.pages || 0) * (form.quantity || 0);
-  }
 }, { immediate: true });
+
+// Maintain the automatically calculated finishing lines without touching manually added items.
+const updateBookworkFinishing = () => {
+  if (isHydrating.value) return;
+  if (form.templateType !== 'bookwork') return;
+  const desired: Record<string, string> = { collate: 'Collate', folding: 'Folding' };
+  if (finishingSelection.binding) desired.binding = ({ 'perfect-bind': 'Perfect bind', 'saddle-stitch': 'Saddle stitch', 'case-bind': 'Case bind' } as Record<string, string>)[finishingSelection.binding];
+  if (finishingSelection.surface === 'lamination') desired.lamination = `${finishingSelection.laminateType.replace(/-/g, ' ')} lamination (${finishingSelection.laminateSize} mm)`;
+  if (finishingSelection.surface === 'spot') desired.spot = `Spot finish · ${finishingSelection.spotType.replace(/-/g, ' ')}`;
+  for (const row of [...form.tableRows]) {
+    if (row.finishingKind && !desired[row.finishingKind]) form.tableRows.splice(form.tableRows.indexOf(row), 1);
+  }
+  for (const [kind, description] of Object.entries(desired)) {
+    let row = form.tableRows.find(r => r.finishingKind === kind);
+    if (!row) { row = { id: generateId(), category: 'Finishing', finishingKind: kind, description, quantity: 0, unitPrice: null }; form.tableRows.push(row); }
+    if (row.description !== description) row.description = description;
+  }
+  const cover = coverMaterialInputs(form.tableRows, form.templateType);
+  const pagesInSection = form.pagesToView && form.pagesOut ? (Number(form.pages) || 0) / (Number(form.pagesToView) * Number(form.pagesOut)) : 0;
+  const qty = bookworkQuantities(pagesInSection, Number(form.quantity) || 0, Number(form.pages) || 0, cover.quantity, cover.overs, Number(form.noOfCoversPerSheet) || 0, Number(finishingSelection.laminateSize) || 0, Math.max(0, Number(finishingSelection.spotOvers) || 0));
+  const prices = finishingPrices.value;
+  const bindingPrice = finishingSelection.binding === 'perfect-bind' ? prices.perfectBind : finishingSelection.binding === 'saddle-stitch' ? prices.saddleStitch : prices.caseBind;
+  const values: Record<string, [number, number | null]> = {
+    collate: [qty.collate, prices.collate], folding: [qty.folding, foldingPrice(Number(form.quantity) || 0, prices)],
+    binding: [finishingSelection.binding === 'perfect-bind' ? qty.perfectBind : qty.binding, bindingPrice],
+    lamination: [qty.lamination, laminationUnitPrice(prices, finishingSelection.laminateType, finishingSelection.laminateSize)],
+    spot: [qty.spot, prices.spot?.[finishingSelection.spotType] ?? null],
+  };
+  for (const row of form.tableRows) {
+    if (!row.finishingKind || !values[row.finishingKind]) continue;
+    const [quantity, rawPrice] = values[row.finishingKind];
+    const price = typeof rawPrice === 'number' && Number.isFinite(rawPrice) ? rawPrice : null;
+    if (row.quantity !== quantity) row.quantity = quantity;
+    if (row.unitPrice !== price) row.unitPrice = price;
+  }
+};
+watch([() => form.templateType, () => form.pages, () => form.pagesToView, () => form.pagesOut, () => form.quantity, () => form.noOfCoversPerSheet, () => form.tableRows, finishingSelection, finishingPrices], updateBookworkFinishing, { deep: true });
+// Watch only calculation inputs, not the editable output fields, so users can
+// override a value until one of its inputs changes.
+watch(() => ({
+  templateType: form.templateType,
+  outs: form.noOfCoversPerSheet,
+  prices: finishingPrices.value,
+  rows: form.tableRows.map(row => ({
+    id: row.id, category: row.category, isPercentagePlugin: row.isPercentagePlugin,
+    percentageTarget: row.percentageTarget,
+    quantity: row.category === 'Paper info' || row.category === 'Printing' ? row.quantity : undefined,
+    description: row.category === 'Printing' || row.isFinishingOption ? row.description : undefined,
+    option: row.finishingOptionValue, size: row.laminateSize, isFinishingOption: row.isFinishingOption,
+  })),
+}), () => {
+  if (isHydrating.value) return;
+  const cover = coverMaterialInputs(form.tableRows, form.templateType);
+  for (const row of form.tableRows) {
+    if (!row.isFinishingOption || !row.laminateSize) continue;
+    const option = findLaminationOption(row.finishingOptionValue, row.description);
+    if (!option) continue;
+    row.quantity = laminationQuantity(cover.quantity, cover.overs, Number(form.noOfCoversPerSheet) || 0, Number(row.laminateSize) || 0);
+    row.unitPrice = laminationUnitPrice(finishingPrices.value, option.value.slice('lamination:'.length), row.laminateSize);
+  }
+}, { deep: true });
+const missingFinishingPrices = computed(() => form.tableRows.some(row => row.finishingKind && row.unitPrice == null));
 
 // ── Inventory helpers ─────────────────────────────────────────────────────────
 const getVariantsForItem = (itemId: string) => {
@@ -721,16 +839,19 @@ const getPaperTargetRows = (pluginRowId: string) => {
 const recalcPercentageRow = (row: TableRow) => {
   row.description = `${row.percentageRate || 0}% added`;
   const target = form.tableRows.find(r => r.id === row.percentageTarget);
-  if (!target) { row.computedTotal = 0; return; }
-  const targetTotal = (target.quantity || 0) * (target.unitPrice || 0);
-  row.computedTotal = targetTotal * ((row.percentageRate || 0) / 100);
+  const calculatedQuantity = target ? (target.quantity || 0) * ((row.percentageRate || 0) / 100) : 0;
+  if (!row.quantityManuallyEdited && row.quantity !== calculatedQuantity) row.quantity = calculatedQuantity;
+  const unitPrice = target?.unitPrice || 0;
+  if (row.unitPrice !== unitPrice) row.unitPrice = unitPrice;
+  const total = (row.quantity || 0) * unitPrice;
+  if (row.computedTotal !== total) row.computedTotal = total;
 };
 
 const recalcAllPercentageRows = () => {
   form.tableRows.forEach(row => { if (row.isPercentagePlugin) recalcPercentageRow(row); });
 };
 
-watch(() => form.tableRows, () => { recalcAllPercentageRows(); }, { deep: true });
+watch(() => form.tableRows, () => { if (!isHydrating.value) recalcAllPercentageRows(); }, { deep: true });
 
 const addPercentageRow = () => {
   form.tableRows.push({
@@ -776,6 +897,14 @@ const loadProductionRequest = async (id: string) => {
 
       // Reset rows for selected template
       onTemplateChange();
+      if (form.templateType === 'bookwork') {
+        const finish = details.finishingOptions ?? details.FinishingOptions ?? {};
+        const binding = finish.Binding ?? finish.binding ?? details.binding ?? '';
+        if (['perfect-bind', 'saddle-stitch', 'case-bind'].includes(binding)) finishingSelection.binding = binding;
+        const surface = finish.SurfaceFinish ?? finish.surfaceFinish ?? '';
+        if (surface.startsWith('lamination:')) { finishingSelection.surface = 'lamination'; const type = surface.split(':')[1]; if (LAMINATION_TYPES.includes(type as any)) finishingSelection.laminateType = type; finishingSelection.laminateSize = laminationSizes(finishingPrices.value, finishingSelection.laminateType)[0] ?? ''; }
+        if (surface.startsWith('spot-finish:')) { finishingSelection.surface = 'spot'; const type = surface.split(':')[1]; if (SPOT_TYPES.includes(type as any)) finishingSelection.spotType = type; }
+      }
 
       // Pre-populate paper info rows from production request paper fields.
       // Inventory must already be loaded before this runs (handled in onMounted ordering).
@@ -871,21 +1000,49 @@ const applyPaperFromProductionRequest = async (pr: any) => {
 const subTotal = computed(() => {
   const itemsTotal = form.tableRows.reduce((sum, row) => {
     if (row.isPercentagePlugin) return sum + (row.computedTotal || 0);
-    return sum + ((row.quantity || 0) * (row.unitPrice || 0));
+    return sum + lineTotal(row);
   }, 0);
-  return itemsTotal + (form.directLabour || 0);
+  return itemsTotal;
 });
 
 const marginAmount = computed(() => subTotal.value * ((form.marginPercentage || 0) / 100));
 const totalExclVat = computed(() => subTotal.value + marginAmount.value);
-const taxAmount = computed(() => totalExclVat.value * ((form.taxPercentage || 0) / 100));
+const nhisAmount = computed(() => totalExclVat.value * ((Number(form.nhisRate) || 0) / 100));
+const getFundAmount = computed(() => totalExclVat.value * ((Number(form.getFundRate) || 0) / 100));
+const vatAmount = computed(() => totalExclVat.value * ((Number(form.vatRate) || 0) / 100));
+const taxAmount = computed(() => nhisAmount.value + getFundAmount.value + vatAmount.value);
 const grandTotal = computed(() => totalExclVat.value + taxAmount.value);
 const unitCost = computed(() => {
   if (!form.quantity || form.quantity <= 0) return 0;
   return totalExclVat.value / form.quantity;
 });
 
+watch([() => form.nhisRate, () => form.getFundRate, () => form.vatRate], ([nhis, getFund, vat]) => {
+  form.taxPercentage = Number(((Number(nhis) || 0) + (Number(getFund) || 0) + (Number(vat) || 0)).toFixed(2));
+});
+
 // ── Actions ───────────────────────────────────────────────────────────────────
+const showFinishingPicker = ref(false);
+const selectedFinishingOption = ref('');
+const addFinishingOption = () => {
+  const option = findFinishingOption(selectedFinishingOption.value);
+  if (!option) return;
+  form.tableRows.push({ id: generateId(), category: 'Finishing', description: `${option.group}: ${option.name}`, quantity: null, unitPrice: null, isFinishingOption: true, finishingOptionValue: option.value, laminateSize: '' });
+  selectedFinishingOption.value = '';
+  showFinishingPicker.value = false;
+};
+const laminationSizesForRow = (row: TableRow) => {
+  const option = findLaminationOption(row.finishingOptionValue, row.description);
+  return option ? laminationSizes(finishingPrices.value, option.value.slice('lamination:'.length)) : [];
+};
+const onLaminationSizeChange = (row: TableRow, size: string) => {
+  const option = findLaminationOption(row.finishingOptionValue, row.description);
+  if (!option) return;
+  row.finishingOptionValue = option.value;
+  row.laminateSize = size;
+  if (!size) { row.quantity = null; row.unitPrice = null; }
+  row.description = laminationDescription(option.name, size);
+};
 const addTableRow = (category: string) => {
   const newRow: TableRow = { id: generateId(), description: '', quantity: null, unitPrice: null, category };
   if (category === 'Paper info') {
@@ -902,33 +1059,37 @@ const removeTableRow = (id: string) => {
 };
 
 const getRowsByCategory = (category: string) => form.tableRows.filter(r => r.category === category);
+const lineTotal = (row: TableRow) => row.finishingKind === 'folding'
+  ? (row.quantity ? (row.unitPrice ?? 0) : 0)
+  : (row.quantity || 0) * (row.unitPrice || 0);
 
 const formatCurrency = (value: number) =>
   new Intl.NumberFormat('en-GH', { style: 'currency', currency: 'GHS' }).format(value);
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 /** Encode a key/value pair as an EstimationVariable */
-const makeVar = (name: string, systemName: string, value: string) => ({ name, systemName, value });
+const makeVar = (name: string, systemName: string, value: unknown) => ({ name, systemName, value });
 
 /** Decode a saved variable by systemName from a variables array */
 const getVar = (vars: any[], systemName: string) =>
   vars.find((v: any) => v.systemName === systemName)?.value ?? null;
 
 const saveEstimate = async () => {
+  if (isLoadingRequest.value || estimateLoadError.value || isSubmitting.value) return;
   isSubmitting.value = true;
 
   try {
     // ── Computed totals ───────────────────────────────────────────────────────
-    const subTotal = form.tableRows.reduce((sum, r) => {
-      if (r.isPercentagePlugin) return sum + (r.computedTotal || 0);
-      return sum + (r.quantity || 0) * (r.unitPrice || 0);
-    }, 0);
-    const unitCostOfProduction = form.quantity ? subTotal / form.quantity : 0;
-    const marginAmount = subTotal * (form.marginPercentage / 100);
-    const totalExclVat = subTotal + marginAmount;
-    const nhisGetFundAmount = totalExclVat * (form.directLabour || 0);
-    const vatAmount = (totalExclVat + nhisGetFundAmount) * (form.taxPercentage / 100);
-    const grandTotal = totalExclVat + nhisGetFundAmount + vatAmount;
+    // Use the same reactive totals shown on the form when saving.
+    const savedSubTotal = subTotal.value;
+    const unitCostOfProduction = form.quantity ? savedSubTotal / form.quantity : 0;
+    const savedMarginAmount = marginAmount.value;
+    const savedTotalExclVat = totalExclVat.value;
+    const savedNhisAmount = nhisAmount.value;
+    const savedGetFundAmount = getFundAmount.value;
+    const savedNhisGetFundAmount = savedNhisAmount + savedGetFundAmount;
+    const savedVatAmount = vatAmount.value;
+    const savedGrandTotal = grandTotal.value;
 
     // ── Encode all new.vue-specific header fields as variables ─────────────
     // These are stored with the estimate so the edit page can fully reconstruct
@@ -943,19 +1104,33 @@ const saveEstimate = async () => {
       makeVar('No. of Covers Per Sheet','noOfCoversPerSheet',    String(form.noOfCoversPerSheet ?? '')),
       makeVar('No. of Inside Plates','noOfInsidePlates',  String(form.noOfInsidePlates ?? '')),
       makeVar('No. of Cover Plates',   'noOfCoverPlates',       String(form.noOfCoverPlates ?? '')),
+      makeVar('No. of Cover Sides',    'noOfCoverSides',        String(form.noOfCoverSides ?? '1')),
       makeVar('Waste Factor',           'wasteFactor',           String(form.wasteFactor ?? 0.1)),
-      makeVar('Direct Labour',          'directLabour',          String(form.directLabour ?? 0.05)),
       makeVar('Margin %',               'marginPercentage',      String(form.marginPercentage ?? 35)),
+      makeVar('NHIS %',                 'nhisRate',              String(form.nhisRate ?? 2.5)),
+      makeVar('GETFUND %',              'getFundRate',           String(form.getFundRate ?? 2.5)),
+      makeVar('VAT %',                  'vatRate',               String(form.vatRate ?? 15)),
       makeVar('Tax %',                  'taxPercentage',         String(form.taxPercentage ?? 20)),
-      // Summary fields (JSON-encoded so the edit page can restore them)
-      makeVar('Summaries',              'summaries',             JSON.stringify(form.summaries)),
+      // Structured values remain JSON arrays/objects in the API payload.
+      makeVar('Summaries',              'summaries',             form.summaries),
+      makeVar('Finishing selection', 'finishingSelection', finishingSelection),
+      makeVar('Finishing prices', 'finishingPrices', toFinishingPricesPayload(finishingPrices.value)),
+      makeVar('Estimate rows', 'estimateRows', form.tableRows),
+      makeVar('New estimate snapshot', ESTIMATE_SNAPSHOT_KEY, buildEstimateSnapshot(form, finishingSelection, toFinishingPricesPayload(finishingPrices.value), productionRequest.value ? {
+        requestNumber: productionRequest.value.requestNumber ?? '',
+        customerName: productionRequest.value.customerName ?? productionRequest.value.customer ?? '',
+        jobName: productionRequest.value.jobName ?? '',
+        requestCategory: productionRequest.value.requestCategory ?? '',
+      } : null, prodRequestId.value)),
     ];
 
     // ── Map tableRows → details (EstimateItem shape) ───────────────────────
     const details = form.tableRows.map(r => ({
       itemName:           r.description,
       quantity:           r.quantity ?? 0,
-      unitPrice:          r.unitPrice ?? 0,
+      // Persist an effective per-batch price so legacy consumers multiplying
+      // quantity by unitPrice still get the flat folding charge.
+      unitPrice:          r.finishingKind === 'folding' ? (r.quantity ? (r.unitPrice ?? 0) / r.quantity : 0) : (r.unitPrice ?? 0),
       isFormula:          false,
       isSteppingStone:    false,
       formulaOutput:      0,
@@ -970,6 +1145,7 @@ const saveEstimate = async () => {
       _variantName:       r.variantName ?? '',
       _optionName:        r.optionName ?? '',
       _computedTotal:     r.computedTotal ?? 0,
+      quantityManuallyEdited: r.quantityManuallyEdited ?? false,
       _id:                r.id,
     }));
 
@@ -985,32 +1161,33 @@ const saveEstimate = async () => {
 
       // Computed summary (for immediate display on retrieval)
       summary: {
-        subTotal,
+        subTotal: savedSubTotal,
         unitCostOfProduction,
-        marginAmount,
-        totalExclVat,
-        nhisGetFundAmount,
-        vatAmount,
-        grandTotal,
+        marginAmount: savedMarginAmount,
+        totalExclVat: savedTotalExclVat,
+        nhisGetFundAmount: savedNhisGetFundAmount,
+        vatAmount: savedVatAmount,
+        grandTotal: savedGrandTotal,
         taxRates: {
-          nhisGetFund: (form.directLabour || 0) * 100,
-          vat:         form.taxPercentage,
+          nhisGetFund: Number(form.nhisRate || 0) + Number(form.getFundRate || 0),
+          vat:         Number(form.vatRate || 0),
         },
       },
 
       // Line items
       details,
 
-      // All new.vue-specific inputs encoded as variables for edit round-trip
+      // All new.vue-specific inputs in variables for edit round-trip
       variables: headerVars,
 
       // Linking
       productionRequestId:     prodRequestId.value || undefined,
-      estimatedCost:           grandTotal,
+      estimatedCost:           savedGrandTotal,
       description:             `${form.jobName || 'Estimate'} (Qty: ${form.quantity}, Size: ${form.size})`,
       taxes: [
-        { taxName: 'Direct Labour', rate: (form.directLabour || 0) * 100, isPercentage: true, taxAmount: nhisGetFundAmount },
-        { taxName: 'VAT',           rate: form.taxPercentage,              isPercentage: true, taxAmount: vatAmount },
+        { taxName: 'NHIS',          rate: Number(form.nhisRate || 0),      isPercentage: true, taxAmount: savedNhisAmount },
+        { taxName: 'GETFUND',       rate: Number(form.getFundRate || 0),   isPercentage: true, taxAmount: savedGetFundAmount },
+        { taxName: 'VAT',           rate: Number(form.vatRate || 0),       isPercentage: true, taxAmount: savedVatAmount },
       ],
     };
 
@@ -1040,19 +1217,40 @@ const saveEstimate = async () => {
 /**
  * Loads an existing estimate from the API and hydrates the form so the user
  * can edit it exactly as it was originally created.
- * All new.vue-specific inputs were encoded as `variables` on save, so we
+ * New.vue-specific inputs are stored as `variables` on save, so we
  * decode them here and let the existing watchers re-run all calculations.
  */
 const loadEstimateForEdit = async (id: string) => {
   isLoadingRequest.value = true;
+  estimateLoadError.value = '';
   try {
     const estimate = await getEstimateDetails(id) as any;
     if (!estimate) {
-      $toast.error('Estimate not found.');
+      estimateLoadError.value = 'Estimate not found; saving is disabled.';
       return;
     }
 
+    if (estimate.variables != null && !Array.isArray(estimate.variables)) throw new Error('Estimate variables are not in the expected format.');
     const vars: any[] = estimate.variables ?? [];
+
+    const snapshot = readEstimateSnapshot(vars);
+    isHydrating.value = true;
+    if (snapshot) {
+      // Only copy known form keys, retaining saved row IDs, ordering and overrides.
+      for (const key of Object.keys(form) as (keyof typeof form)[]) {
+        if (Object.prototype.hasOwnProperty.call(snapshot.form, key)) (form as any)[key] = snapshot.form[key];
+      }
+      if (snapshot.form.nhisRate == null) {
+        form.nhisRate = 2.5;
+        form.getFundRate = 2.5;
+        form.vatRate = snapshot.form.taxPercentage ? Math.max(0, snapshot.form.taxPercentage - 5) : 15;
+      }
+      Object.assign(finishingSelection, snapshot.finishingSelection);
+      finishingPrices.value = finishingPricesFromApi(snapshot.finishingPrices) ?? emptyFinishingPrices();
+      prodRequestId.value = snapshot.productionRequestId || estimate.productionRequestId || '';
+      productionRequest.value = snapshot.productionRequest;
+      return;
+    }
 
     // ── Restore header inputs from encoded variables ───────────────────────
     form.client             = estimate.businessName ?? '';
@@ -1075,21 +1273,29 @@ const loadEstimateForEdit = async (id: string) => {
     form.noOfCoversPerSheet = toNum(getVar(vars, 'noOfCoversPerSheet'));
     form.noOfInsidePlates= toNum(getVar(vars, 'noOfInsidePlates'));
     form.noOfCoverPlates    = toNum(getVar(vars, 'noOfCoverPlates'));
+    form.noOfCoverSides     = String(getVar(vars, 'noOfCoverSides') ?? '1');
     form.wasteFactor        = Number(getVar(vars, 'wasteFactor') ?? 0.1);
-    form.directLabour       = Number(getVar(vars, 'directLabour') ?? 0.05);
-    form.taxPercentage      = Number(getVar(vars, 'taxPercentage') ?? 20);
+    form.nhisRate           = Number(getVar(vars, 'nhisRate') ?? 2.5);
+    form.getFundRate        = Number(getVar(vars, 'getFundRate') ?? 2.5);
+    form.vatRate            = Number(getVar(vars, 'vatRate') ?? (getVar(vars, 'taxPercentage') ? Math.max(0, Number(getVar(vars, 'taxPercentage')) - 5) : 15));
+    form.taxPercentage      = Number(getVar(vars, 'taxPercentage') ?? (form.nhisRate + form.getFundRate + form.vatRate));
 
-    // Restore summary fields if present
+    // Reset template defaults before restoring saved summaries and rows.
+    onTemplateChange();
     const savedSummaries = getVar(vars, 'summaries');
     if (savedSummaries) {
-      try { form.summaries = JSON.parse(savedSummaries); } catch { /* keep default */ }
+      try { form.summaries = readComplexVariable(savedSummaries) as SummaryField[]; } catch { /* keep default */ }
     }
 
-    // ── Reset template rows first, then patch quantities/prices from details ─
-    onTemplateChange();
-
+    const savedSelection = getVar(vars, 'finishingSelection');
+    const savedPrices = getVar(vars, 'finishingPrices');
+    const savedRows = getVar(vars, 'estimateRows');
+    try { if (savedSelection) Object.assign(finishingSelection, readComplexVariable(savedSelection)); } catch { /* retain defaults */ }
+    try { if (savedPrices) finishingPrices.value = readComplexVariable(savedPrices) as typeof finishingPrices.value; } catch { /* retain browser prices */ }
+    let restoredRows = false;
+    try { const rows = savedRows && readComplexVariable(savedRows); if (Array.isArray(rows)) { form.tableRows = rows; restoredRows = true; } } catch { /* fall back to legacy details */ }
     const savedDetails: any[] = estimate.details ?? [];
-    savedDetails.forEach(d => {
+    if (!restoredRows) savedDetails.forEach(d => {
       // Try to match against an existing template row by description
       const match = form.tableRows.find(
         r => r.description.toLowerCase() === (d.itemName ?? '').toLowerCase()
@@ -1098,6 +1304,7 @@ const loadEstimateForEdit = async (id: string) => {
         match.quantity  = d.quantity ?? null;
         match.unitPrice = d.unitPrice ?? null;
         if (match.isPercentagePlugin) {
+          match.quantityManuallyEdited = d.quantityManuallyEdited ?? false;
           match.percentageRate   = d.percentageRate ?? 10;
           match.percentageTarget = d.percentageTarget ?? '';
           match.computedTotal    = d._computedTotal ?? 0;
@@ -1111,20 +1318,25 @@ const loadEstimateForEdit = async (id: string) => {
     // Re-apply paper inventory from the production request if still linked
     if (estimate.productionRequestId) {
       prodRequestId.value = estimate.productionRequestId;
-      await applyPaperFromProductionRequest(estimate);
+      if (!restoredRows) await applyPaperFromProductionRequest(estimate);
     }
 
   } catch (e) {
     console.error(e);
-    $toast.error('Failed to load estimate for editing.');
+    estimateLoadError.value = e instanceof Error ? `Unable to restore estimate: ${e.message}` : 'Failed to load estimate for editing.';
+    $toast.error(estimateLoadError.value);
   } finally {
+    await nextTick();
+    isHydrating.value = false;
     isLoadingRequest.value = false;
   }
 };
 
 // ── Initialization ────────────────────────────────────────────────────────────
 onMounted(async () => {
+  void loadSizeOptions();
   onTemplateChange();
+  await refreshFinishingPrices();
 
   try {
     const result = await getRawMaterials({ pageNo: 1, pageSize: 200 });

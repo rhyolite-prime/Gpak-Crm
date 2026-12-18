@@ -227,228 +227,7 @@
               <div></div>
             </div>
 
-            <!-- ── FINISHING OPTIONS ── -->
-            <div class="border-t border-gray-200 pt-5 mt-6">
-              <h5 class="text-sm font-bold tracking-wide uppercase text-gray-900 mb-4">Finishing Options</h5>
-
-              <!-- Binding (radio – single select) -->
-              <div class="mb-5">
-                <h6 class="text-xs font-bold text-gray-700 uppercase tracking-wide mb-2 pb-1 border-b border-red-100">Binding</h6>
-                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                  <div v-for="opt in bindingOptions" :key="opt.id" class="flex items-center">
-                    <label class="flex items-center cursor-pointer select-none gap-2">
-                      <input type="radio" :name="'binding-' + index" :value="opt.id" v-model="job.binding" class="text-red-600 focus:ring-red-500 h-4 w-4 border-gray-300" />
-                      <span class="text-sm text-gray-700">{{ opt.name }}</span>
-                    </label>
-                  </div>
-                  <div class="col-span-full flex items-center gap-3 flex-wrap">
-                    <label class="flex items-center cursor-pointer select-none gap-2">
-                      <input type="radio" :name="'binding-' + index" value="custom" v-model="job.binding" class="text-red-600 focus:ring-red-500 h-4 w-4 border-gray-300" />
-                      <span class="text-sm text-gray-700">Custom</span>
-                    </label>
-                    <input
-                      v-if="job.binding === 'custom'"
-                      type="text"
-                      v-model="job.bindingCustom"
-                      placeholder="Enter custom binding…"
-                      class="flex-1 min-w-[180px] max-w-xs border border-gray-300 rounded p-1.5 text-sm focus:ring-red-500 focus:border-red-500 bg-white"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <!-- Adds / Add-ons (checkboxes – multi select) -->
-              <div class="mb-5">
-                <h6 class="text-xs font-bold text-gray-700 uppercase tracking-wide mb-2 pb-1 border-b border-red-100">Adds / Add-ons</h6>
-                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                  <div v-for="opt in addOptions" :key="opt.id" class="flex items-center">
-                    <label class="flex items-center cursor-pointer select-none gap-2">
-                      <input type="checkbox" :value="opt.id" v-model="job.addons" class="text-red-600 focus:ring-red-500 h-4 w-4 border-gray-300 rounded" />
-                      <span class="text-sm text-gray-700">{{ opt.name }}</span>
-                    </label>
-                  </div>
-                  <div class="col-span-full flex items-center gap-3 flex-wrap">
-                    <label class="flex items-center cursor-pointer select-none gap-2">
-                      <input type="checkbox" value="custom" v-model="job.addons" class="text-red-600 focus:ring-red-500 h-4 w-4 border-gray-300 rounded" />
-                      <span class="text-sm text-gray-700">Custom</span>
-                    </label>
-                    <input
-                      v-if="job.addons.includes('custom')"
-                      type="text"
-                      v-model="job.addonsCustom"
-                      placeholder="Enter custom add-on…"
-                      class="flex-1 min-w-[180px] max-w-xs border border-gray-300 rounded p-1.5 text-sm focus:ring-red-500 focus:border-red-500 bg-white"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <h5 class="text-sm font-bold tracking-wide uppercase text-gray-900 mb-3 mt-6">Finishing</h5>
-              <div class="bg-yellow-50 border border-yellow-200 rounded p-3 text-yellow-800 text-sm mb-4">
-                ⚠️ Please note: You can only select one option from Laminate, Vanish, Spot, or Window Patching.
-              </div>
-
-              <!-- Laminate (radio – mutually exclusive) -->
-              <div class="mb-5">
-                <h6 class="text-xs font-bold text-gray-700 uppercase tracking-wide mb-2 pb-1 border-b border-red-100">Laminate</h6>
-                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                  <div v-for="opt in laminateOptions" :key="opt.id" class="flex items-center">
-                    <label class="flex items-center cursor-pointer select-none gap-2">
-                      <input
-                        type="radio"
-                        :name="'laminate-' + index"
-                        :value="opt.id"
-                        v-model="job.laminate"
-                        @change="clearOtherFinishingOptions(job, 'laminate')"
-                        class="text-red-600 focus:ring-red-500 h-4 w-4 border-gray-300"
-                      />
-                      <span class="text-sm text-gray-700">{{ opt.name }}</span>
-                    </label>
-                  </div>
-                  <div class="col-span-full flex items-center gap-3 flex-wrap">
-                    <label class="flex items-center cursor-pointer select-none gap-2">
-                      <input
-                        type="radio"
-                        :name="'laminate-' + index"
-                        value="custom"
-                        v-model="job.laminate"
-                        @change="clearOtherFinishingOptions(job, 'laminate')"
-                        class="text-red-600 focus:ring-red-500 h-4 w-4 border-gray-300"
-                      />
-                      <span class="text-sm text-gray-700">Custom</span>
-                    </label>
-                    <input
-                      v-if="job.laminate === 'custom'"
-                      type="text"
-                      v-model="job.laminateCustom"
-                      placeholder="Enter custom laminate…"
-                      class="flex-1 min-w-[180px] max-w-xs border border-gray-300 rounded p-1.5 text-sm focus:ring-red-500 focus:border-red-500 bg-white"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <!-- Vanish (radio) -->
-              <div class="mb-5">
-                <h6 class="text-xs font-bold text-gray-700 uppercase tracking-wide mb-2 pb-1 border-b border-red-100">Vanish</h6>
-                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                  <div v-for="opt in vanishOptions" :key="opt.id" class="flex items-center">
-                    <label class="flex items-center cursor-pointer select-none gap-2">
-                      <input
-                        type="radio"
-                        :name="'vanish-' + index"
-                        :value="opt.id"
-                        v-model="job.vanish"
-                        @change="clearOtherFinishingOptions(job, 'vanish')"
-                        class="text-red-600 focus:ring-red-500 h-4 w-4 border-gray-300"
-                      />
-                      <span class="text-sm text-gray-700">{{ opt.name }}</span>
-                    </label>
-                  </div>
-                  <div class="col-span-full flex items-center gap-3 flex-wrap">
-                    <label class="flex items-center cursor-pointer select-none gap-2">
-                      <input
-                        type="radio"
-                        :name="'vanish-' + index"
-                        value="custom"
-                        v-model="job.vanish"
-                        @change="clearOtherFinishingOptions(job, 'vanish')"
-                        class="text-red-600 focus:ring-red-500 h-4 w-4 border-gray-300"
-                      />
-                      <span class="text-sm text-gray-700">Custom</span>
-                    </label>
-                    <input
-                      v-if="job.vanish === 'custom'"
-                      type="text"
-                      v-model="job.vanishCustom"
-                      placeholder="Enter custom vanish…"
-                      class="flex-1 min-w-[180px] max-w-xs border border-gray-300 rounded p-1.5 text-sm focus:ring-red-500 focus:border-red-500 bg-white"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <!-- Spot (radio) -->
-              <div class="mb-5">
-                <h6 class="text-xs font-bold text-gray-700 uppercase tracking-wide mb-2 pb-1 border-b border-red-100">Spot</h6>
-                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                  <div v-for="opt in spotOptions" :key="opt.id" class="flex items-center">
-                    <label class="flex items-center cursor-pointer select-none gap-2">
-                      <input
-                        type="radio"
-                        :name="'spot-' + index"
-                        :value="opt.id"
-                        v-model="job.spot"
-                        @change="clearOtherFinishingOptions(job, 'spot')"
-                        class="text-red-600 focus:ring-red-500 h-4 w-4 border-gray-300"
-                      />
-                      <span class="text-sm text-gray-700">{{ opt.name }}</span>
-                    </label>
-                  </div>
-                  <div class="col-span-full flex items-center gap-3 flex-wrap">
-                    <label class="flex items-center cursor-pointer select-none gap-2">
-                      <input
-                        type="radio"
-                        :name="'spot-' + index"
-                        value="custom"
-                        v-model="job.spot"
-                        @change="clearOtherFinishingOptions(job, 'spot')"
-                        class="text-red-600 focus:ring-red-500 h-4 w-4 border-gray-300"
-                      />
-                      <span class="text-sm text-gray-700">Custom</span>
-                    </label>
-                    <input
-                      v-if="job.spot === 'custom'"
-                      type="text"
-                      v-model="job.spotCustom"
-                      placeholder="Enter custom spot…"
-                      class="flex-1 min-w-[180px] max-w-xs border border-gray-300 rounded p-1.5 text-sm focus:ring-red-500 focus:border-red-500 bg-white"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <!-- Window Patching (radio) -->
-              <div class="mb-5">
-                <h6 class="text-xs font-bold text-gray-700 uppercase tracking-wide mb-2 pb-1 border-b border-red-100">Window Patching</h6>
-                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                  <div class="flex items-center">
-                    <label class="flex items-center cursor-pointer select-none gap-2">
-                      <input
-                        type="radio"
-                        :name="'windowPatching-' + index"
-                        value="window-patching"
-                        v-model="job.windowPatching"
-                        @change="clearOtherFinishingOptions(job, 'windowPatching')"
-                        class="text-red-600 focus:ring-red-500 h-4 w-4 border-gray-300"
-                      />
-                      <span class="text-sm text-gray-700">Window Patching</span>
-                    </label>
-                  </div>
-                  <div class="col-span-full flex items-center gap-3 flex-wrap">
-                    <label class="flex items-center cursor-pointer select-none gap-2">
-                      <input
-                        type="radio"
-                        :name="'windowPatching-' + index"
-                        value="custom"
-                        v-model="job.windowPatching"
-                        @change="clearOtherFinishingOptions(job, 'windowPatching')"
-                        class="text-red-600 focus:ring-red-500 h-4 w-4 border-gray-300"
-                      />
-                      <span class="text-sm text-gray-700">Custom</span>
-                    </label>
-                    <input
-                      v-if="job.windowPatching === 'custom'"
-                      type="text"
-                      v-model="job.windowPatchingCustom"
-                      placeholder="Enter custom window patching…"
-                      class="flex-1 min-w-[180px] max-w-xs border border-gray-300 rounded p-1.5 text-sm focus:ring-red-500 focus:border-red-500 bg-white"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-            <!-- END FINISHING OPTIONS -->
+            <FinishingOptions :model="job" :name-prefix="'job-' + index" :binding-options="bindingOptions" :add-options="addOptions" :laminate-options="laminateOptions" :vanish-options="vanishOptions" :spot-options="spotOptions" @surface-change="clearOtherFinishingOptions(job, $event)" />
 
             <!-- Other Instructions -->
             <div class="flex flex-col gap-1 mt-6">
@@ -496,6 +275,9 @@
 
 
 <script setup lang="ts">
+import { bindingOptions, addOptions, laminateOptions, vanishOptions, spotOptions } from '~/utils/productionFinishingOptions';
+import FinishingOptions from '~/components/ui/FinishingOptions.vue';
+import { serializeFinishingOptions } from '~/utils/finishingOptions';
 
 import { useRoute, useRouter, useNuxtApp } from '#app';
 import { useVuelidate } from '@vuelidate/core';
@@ -505,49 +287,6 @@ import type { RawMaterial, EstimateType, RawMaterialVariant } from '~/models';
 
 const { $toast } = useNuxtApp();
 const router = useRouter();
-
-// ── Static finishing options ──────────────────────────────────────────────────
-const bindingOptions = [
-  { id: 'saddle-stitch', name: 'Saddle stitch' },
-  { id: 'perfect-bind', name: 'Perfect bind' },
-  { id: 'case-bind', name: 'Case bind' },
-  { id: 'wire-o', name: 'Wire O' },
-  { id: 'spiral-bind', name: 'Spiral bind' },
-  { id: 'side-stab', name: 'Side Stab' },
-  { id: 'padding', name: 'Padding' },
-];
-
-const addOptions = [
-  { id: 'die-cutting', name: 'Die cutting' },
-  { id: 'embossing', name: 'Embossing' },
-  { id: 'folding', name: 'Folding' },
-  { id: 'numbering', name: 'Numbering' },
-  { id: 'perforating', name: 'Perforating' },
-  { id: 'punching', name: 'Punching' },
-  { id: 'cutting', name: 'Cutting' },
-  { id: 'sewing', name: 'Sewing' },
-  { id: 'fold-glue', name: 'Fold/Glue' },
-  { id: 'glue', name: 'Glue' },
-];
-
-const laminateOptions = [
-  { id: 'gloss', name: 'Gloss' },
-  { id: 'matt', name: 'Matt' },
-  { id: 'soft-touch', name: 'Soft Touch' },
-  { id: 'saudy', name: 'Saudy' },
-];
-
-const vanishOptions = [
-  { id: 'uv-vanish', name: 'UV Vanish' },
-  { id: 'waterbase-vanish', name: 'Waterbase Vanish' },
-  { id: 'oil-vanish', name: 'Oil Vanish' },
-];
-
-const spotOptions = [
-  { id: '3d-matt', name: '3D Matt' },
-  { id: '3d-gloss', name: '3D Gloss' },
-  { id: '3d-pattern', name: '3D Pattern' },
-];
 
 // ── State ─────────────────────────────────────────────────────────────────────
 const formRef = ref<HTMLFormElement | null>(null);
@@ -698,12 +437,6 @@ const removeJob = (index: number) => {
   if (form.jobRequests.length > 1) form.jobRequests.splice(index, 1);
 };
 
-// ── Resolve custom values before submit ───────────────────────────────────────
-const resolveCustom = (value: string, custom: string) =>
-  value === 'custom' ? custom : value;
-
-const resolveAddons = (addons: string[], custom: string) =>
-  addons.map(a => (a === 'custom' ? custom : a)).filter(Boolean);
 
 // ── Submit: one production request per job card ───────────────────────────────
 const submitRequest = async () => {
@@ -742,12 +475,7 @@ const submitRequest = async () => {
         paperInsideRawMaterialId: job.paperInsideRawMaterialId,
         noOfColoursText: job.noOfColoursText || 0,
         noOfColoursCover: job.noOfColoursCover || 0,
-        binding: resolveCustom(job.binding, job.bindingCustom),
-        addons: resolveAddons(job.addons, job.addonsCustom),
-        laminate: resolveCustom(job.laminate, job.laminateCustom),
-        vanish: resolveCustom(job.vanish, job.vanishCustom),
-        spot: resolveCustom(job.spot, job.spotCustom),
-        windowPatching: resolveCustom(job.windowPatching, job.windowPatchingCustom),
+        finishingOptions: serializeFinishingOptions(job),
         adminRemarks: job.otherInstructions,
       };
 

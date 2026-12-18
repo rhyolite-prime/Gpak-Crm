@@ -20,8 +20,10 @@
         <button v-if="isPreviewMode" @click="sendEmail" :disabled="sendingEmail" class="px-4 py-2 border border-blue-600 text-blue-600 rounded hover:bg-blue-50 disabled:opacity-50 flex items-center gap-2">
           <Send class="w-4 h-4" /> <span v-if="sendingEmail" class="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-blue-600"></span> {{ sendingEmail ? 'Sending...' : 'Send via Email' }}
         </button>
-        <button v-if="isPreviewMode" @click="downloadPDF" class="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 flex items-center gap-2">
-          <Download class="w-4 h-4" /> Download PDF
+        <button v-if="quotation" @click="downloadPDF" :disabled="downloadingPdf" class="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 disabled:opacity-50 flex items-center gap-2">
+          <span v-if="downloadingPdf" class="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-white"></span>
+          <Download v-else class="w-4 h-4" />
+          {{ downloadingPdf ? 'Generating PDF...' : 'Download PDF' }}
         </button>
       </div>
     </div>
@@ -387,11 +389,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed, watch } from 'vue';
+import { ref, onMounted, computed, watch, nextTick } from 'vue';
 import { useRoute, useRouter, useNuxtApp, useHead } from '#app';
 import { getQuotationDetails, updateQuotation, sendQuotationToCustomer } from '~/services/quotations';
 import { getEstimateDetails, getProductionEstimates } from '~/services/estimates';
 import { getSignatories } from '~/services/signatories';
+import { exportElementToPdf } from '~/utils/pdfExport';
 import type { Quotation, Signatory } from '~/models';
 import { ArrowLeft, Download, Send, Eye, Edit2 } from 'lucide-vue-next';
 import VueMultiselect from 'vue-multiselect';
@@ -408,6 +411,7 @@ const { $toast } = useNuxtApp();
 const quotation = ref<Quotation | null>(null);
 const loading = ref(true);
 const sendingEmail = ref(false);
+const downloadingPdf = ref(false);
 const isSubmitting = ref(false);
 const isPreviewMode = ref(false);
 
@@ -535,9 +539,9 @@ const validityDays = computed(() => {
 
 // Tax rates: try to read from quotation taxes; fall back to standard Ghana rates (6% NHIL, 15% VAT)
 const nhilTaxRate = computed(() => {
-  if (!quotation.value?.taxes) return 6;
+  if (!quotation.value?.taxes) return 5;
   const tax = quotation.value.taxes.find((t: any) => t.taxName.includes('NHIL') || t.taxName.includes('GETFUND') || t.taxName.includes('COVID'));
-  return tax ? tax.rate : 6;
+  return tax ? tax.rate : 5;
 });
 
 const vatTaxRate = computed(() => {
@@ -703,22 +707,37 @@ const submitUpdate = async () => {
 };
 
 const downloadPDF = async () => {
-  if (typeof window === 'undefined') return;
-  
-  const element = document.getElementById('quotation-print-area');
-  if (!element) return;
-  
-  const html2pdf = (await import('html2pdf.js')).default;
-  
-  const opt = {
-    margin: 0, 
-    filename: `Quotation_${quotation.value?.quotationNumber}.pdf`,
-    image: { type: 'jpeg', quality: 0.98 },
-    html2canvas: { scale: 2, useCORS: true },
-    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-  };
+  if (typeof window === 'undefined' || !quotation.value || downloadingPdf.value) return;
 
-  html2pdf().from(element).set(opt).save();
+  downloadingPdf.value = true;
+  const wasPreviewMode = isPreviewMode.value;
+
+  try {
+    if (!wasPreviewMode) {
+      isPreviewMode.value = true;
+      await nextTick();
+    }
+
+    const element = document.getElementById('quotation-print-area');
+    if (!element) {
+      throw new Error('Quotation preview area not found.');
+    }
+
+    $toast.info('Generating PDF...');
+    const quotationLabel = quotation.value.quotationNumber || quotation.value.id || 'Details';
+    await exportElementToPdf(element, {
+      filename: `Quotation_${quotationLabel}.pdf`,
+    });
+    $toast.success('Quotation PDF downloaded successfully');
+  } catch (error) {
+    console.error('Error downloading quotation PDF:', error);
+    $toast.error('Failed to download quotation PDF.');
+  } finally {
+    if (!wasPreviewMode) {
+      isPreviewMode.value = false;
+    }
+    downloadingPdf.value = false;
+  }
 };
 
 const sendEmail = async () => {
@@ -747,6 +766,10 @@ onMounted(async () => {
 <style scoped>
 #quotation-print-area {
     font-family: 'Times New Roman', Times, serif;
+}
+#quotation-print-area tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
 }
 @media print {
   @page { margin: 0.5cm; }
