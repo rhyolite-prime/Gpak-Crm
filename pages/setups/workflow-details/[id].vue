@@ -243,6 +243,21 @@
               placeholder="Select Users"
             />
           </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Required Participants</label>
+            <VueMultiselect
+              v-model="stageForm.requiredParticipants"
+              :options="userList"
+              :multiple="true"
+              :close-on-select="false"
+              :clear-on-select="false"
+              :hide-selected="true"
+              :preserve-search="true"
+              label="fullName"
+              track-by="id"
+              placeholder="Select Users"
+            />
+          </div>
         </div>
         <div class="p-6 border-t border-gray-200 flex justify-end space-x-3">
           <button @click="closeStageModal" class="btn-secondary">Cancel</button>
@@ -353,6 +368,7 @@ import { getUsers } from '~/services/userManagement'
 import VueMultiselect from 'vue-multiselect'
 import draggable from 'vuedraggable'
 import { sortWorkflowStages, moveWorkflowStage, persistWorkflowStageOrder, deleteAndRenumberWorkflowStages } from '~/utils/workflowStageOrder'
+import { resolveSelectedUsers, selectedUserIds } from '~/utils/workflowStageParticipants'
 
 const route = useRoute()
 const router = useRouter()
@@ -477,6 +493,7 @@ const stageForm = reactive({
   ordering: 1,
   isDefault: false,
   targetUsers: [],
+  requiredParticipants: [] as { id: string | number; fullName: string }[],
   status: 'Enabled'
 })
 
@@ -490,6 +507,7 @@ const openStageModal = (stage?: WorkflowStage) => {
     stageForm.ordering = Number(stage.ordering) || 1
     stageForm.isDefault = stage.isDefault === 'true' || stage.isDefault === true
     stageForm.targetUsers = userList.value.filter(u => stage.targetUsers?.map(String).includes(String(u.id)))
+    stageForm.requiredParticipants = resolveSelectedUsers(stage.requiredParticipants, userList.value)
     stageForm.status = stage.status || 'Enabled'
   } else {
     isEditingStage.value = false
@@ -500,6 +518,7 @@ const openStageModal = (stage?: WorkflowStage) => {
     stageForm.ordering = Math.max(0, ...stagesList.value.map(stage => Number(stage.ordering) || 0)) + 1
     stageForm.isDefault = false
     stageForm.targetUsers = []
+    stageForm.requiredParticipants = []
     stageForm.status = 'Enabled'
   }
   showStageModal.value = true
@@ -520,7 +539,8 @@ const saveStage = async () => {
       ...stageForm,
       isDefault: String(stageForm.isDefault),
       ordering: Number(stageForm.ordering),
-      targetUsers: (stageForm.targetUsers || []).map((u: any) => String(u.id))
+      targetUsers: (stageForm.targetUsers || []).map((u: any) => String(u.id)),
+      requiredParticipants: selectedUserIds(stageForm.requiredParticipants)
     }
     if (isEditingStage.value) {
       if (!await updateWorkflowStage(payload)) throw new Error('Stage update refused')

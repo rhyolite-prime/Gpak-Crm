@@ -35,6 +35,7 @@ export interface WorkflowStage {
     ordering: string;
     isDefault: string;
     targetUsers: [];
+    requiredParticipants?: (string | number)[] | null;
     status: string;
 }
 
