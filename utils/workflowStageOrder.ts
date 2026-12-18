@@ -23,7 +23,9 @@ export function stageOrderPayload(stage: WorkflowStage, workflowId: string, orde
   return {
     id: stage.id, workflowId: stage.workflowId || workflowId, title: stage.title,
     description: stage.description, ordering, isDefault: String(stage.isDefault),
-    targetUsers: (stage.targetUsers || []).map(String), status: stage.status || 'Enabled',
+    targetUsers: (stage.targetUsers || []).map(String),
+    ...(Array.isArray(stage.requiredParticipants) ? { requiredParticipants: stage.requiredParticipants.map(String) } : {}),
+    status: stage.status || 'Enabled',
   }
 }
 
