@@ -39,3 +39,34 @@ export async function persistWorkflowStageOrder(
     if (!success) throw new Error('Stage order update refused')
   }
 }
+
+export type DeleteStageOutcome = 'success' | 'delete-refused' | 'delete-unknown' | 'not-deleted' | 'renumber-failed' | 'verification-failed' | 'reload-failed'
+
+/** Delete once, then renumber only a freshly reloaded list. The legacy writes are not atomic. */
+export async function deleteAndRenumberWorkflowStages(
+  workflowId: string,
+  stageId: string,
+  remove: (workflowId: string, stageId: string) => Promise<boolean>,
+  load: () => Promise<WorkflowStage[]>,
+  update: (payload: ReturnType<typeof stageOrderPayload>) => Promise<boolean>,
+): Promise<DeleteStageOutcome> {
+  try {
+    if (!await remove(workflowId, stageId)) return 'delete-refused'
+  } catch {
+    // A timeout may have deleted the stage. Reload, but do not retry or renumber.
+    try { await load() } catch { return 'reload-failed' }
+    return 'delete-unknown'
+  }
+
+  let remaining: WorkflowStage[]
+  try { remaining = sortWorkflowStages(await load()) } catch { return 'reload-failed' }
+  if (remaining.some(stage => stage.id === stageId)) return 'not-deleted'
+
+  let failed = false
+  try { await persistWorkflowStageOrder(remaining, workflowId, update) } catch { failed = true }
+  let actual: WorkflowStage[]
+  try { actual = sortWorkflowStages(await load()) } catch { return 'reload-failed' }
+  if (failed) return 'renumber-failed'
+  if (actual.length !== remaining.length || actual.some((stage, index) => stage.id !== remaining[index].id || Number(stage.ordering) !== index + 1)) return 'verification-failed'
+  return 'success'
+}
