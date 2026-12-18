@@ -26,6 +26,8 @@ export default defineNuxtConfig({
 
   runtimeConfig: {
     public: {
+        // Opt in only for verified pilot tenants; runtime preview does not execute actions.
+        workflowRuntimePreview: false,
         proxyApiBaseURL: "https://gpak-api.rhyoliteprime.com/api/services/app/",
         //proxyApiBaseURL: "http://213.165.245.124:5062/api/services/app/",
         proxyApiAuthBaseURL: "https://gpak-api.rhyoliteprime.com/api/",

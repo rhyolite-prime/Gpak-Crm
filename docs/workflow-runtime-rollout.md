@@ -1,0 +1,9 @@
+# Workflow runtime integration: pilot status
+
+This frontend checkout does not contain the API. The plan's API observations and DTOs have not been verified against a deployed contract, and the business-action/permission matrix is not available. Do not release runtime mutations based on this preview.
+
+`NUXT_PUBLIC_WORKFLOW_RUNTIME_PREVIEW=true` enables a **read-only**, deployment-wide preview on production-request details and the stage modal. It blocks the legacy stage modal in that mode and does not create instances or call Fire. It is not a tenant/cohort flag; use it only in an isolated verified pilot deployment. Default is off, preserving the existing legacy flow, which remains unsafe for converted workflows and is explicitly labelled. Enabling the preview is not backend authorization: access to the read endpoints must be secured by the API before use.
+
+Before rollout, API and product owners must verify the response shapes, routes, casing, permissions and access isolation; define a no-instance policy and action ownership matrix; implement atomic business operations, conflict protection, reasons and security; and test against a representative tenant. In particular, no action returned by GetActions is presumed to be manual. The unused Fire client is scaffolding, not an approved UI action. The preview intentionally shows no privileged trail, document data, return/override, or public tracking information. Error messages are generic to avoid leaking backend details.
+
+Legacy estimate, quotation, public tracking and administration screens are unchanged. Existing ordering-based progress and legacy business actions must not be treated as correct for converted flows. Rollback means turning off the preview, not undoing backend transitions; use a supported legacy policy rather than assuming rollback reconciles data.
