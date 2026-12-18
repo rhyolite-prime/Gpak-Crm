@@ -37,6 +37,7 @@
         </button>
         <button
           @click="activeTab = 'transitions'"
+          :disabled="orderDirty || orderBusy || orderNeedsReload"
           :class="[
             activeTab === 'transitions'
               ? 'border-red-500 text-red-600'
@@ -55,18 +56,27 @@
       <div class="flex justify-between items-center mb-4">
         <div>
           <h2 class="text-lg font-medium text-gray-900">Workflow Stages</h2>
-          <p class="text-sm text-gray-500">Manage the individual states a content item can be in during this workflow.</p>
+          <p class="text-sm text-gray-500">Drag a stage by its handle, or use the move buttons, then save the order.</p>
+          <p class="text-xs text-gray-500 mt-1">This changes legacy stage ordering only; it does not change transitions or published workflow definitions.</p>
         </div>
-        <button @click="openStageModal()" class="btn-primary flex items-center space-x-2 bg-purple-900 hover:bg-purple-800 text-white">
+        <button @click="openStageModal()" :disabled="orderBusy || orderDirty || orderNeedsReload" class="btn-primary flex items-center space-x-2 bg-purple-900 hover:bg-purple-800 text-white">
           <Plus class="w-4 h-4" />
           <span>Add Stage</span>
         </button>
       </div>
 
+      <div class="flex flex-wrap items-center gap-3 mb-4" aria-live="polite">
+        <button type="button" class="btn-primary disabled:opacity-50" :disabled="!orderDirty || orderBusy || orderNeedsReload" @click="saveStageOrder">{{ orderBusy ? 'Saving order…' : 'Save order' }}</button>
+        <button type="button" class="btn-secondary disabled:opacity-50" :disabled="!orderDirty || orderBusy || orderNeedsReload" @click="discardStageOrder">Discard changes</button>
+        <span v-if="orderDirty && !orderNeedsReload" class="text-sm text-amber-700">Unsaved order changes</span>
+        <span v-if="orderNeedsReload" class="text-sm text-red-700">The saved order could not be reloaded. Reload before making further changes.</span>
+        <button v-if="orderNeedsReload" type="button" class="text-sm underline" :disabled="orderBusy" @click="reloadStageOrder">Retry reload</button>
+      </div>
       <div class="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
         <table class="min-w-full divide-y divide-gray-200">
           <thead class="bg-gray-50">
             <tr>
+              <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Reorder</th>
               <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ordering</th>
               <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Title</th>
               <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Description</th>
@@ -75,12 +85,19 @@
               <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
             </tr>
           </thead>
-          <tbody class="bg-white divide-y divide-gray-200">
-            <tr v-if="stagesList.length === 0">
-              <td colspan="6" class="px-6 py-4 text-center text-sm text-gray-500">No stages found.</td>
-            </tr>
-            <tr v-for="stage in stagesList" :key="stage.id" class="hover:bg-gray-50">
-              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ stage.ordering }}</td>
+          <tbody v-if="stagesList.length === 0" class="bg-white">
+            <tr><td colspan="7" class="px-6 py-4 text-center text-sm text-gray-500">No stages found.</td></tr>
+          </tbody>
+          <draggable v-else v-model="stagesList" tag="tbody" item-key="id" handle=".stage-drag-handle"
+            :disabled="orderBusy || orderNeedsReload" :animation="200" class="bg-white divide-y divide-gray-200">
+            <template #item="{ element: stage, index }">
+            <tr class="hover:bg-gray-50">
+              <td class="px-6 py-4 whitespace-nowrap text-sm">
+                <span class="stage-drag-handle inline-flex cursor-grab align-middle text-gray-500 touch-none" :aria-label="`Drag ${stage.title} to reorder`" title="Drag to reorder"><GripVertical class="w-5 h-5" /></span>
+                <button type="button" class="ml-2 text-purple-700 disabled:opacity-40" :aria-label="`Move ${stage.title} up`" :disabled="index === 0 || orderBusy || orderNeedsReload" @click="moveStage(index, index - 1)">↑</button>
+                <button type="button" class="ml-2 text-purple-700 disabled:opacity-40" :aria-label="`Move ${stage.title} down`" :disabled="index === stagesList.length - 1 || orderBusy || orderNeedsReload" @click="moveStage(index, index + 1)">↓</button>
+              </td>
+              <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{{ orderDirty ? index + 1 : stage.ordering }}</td>
               <td class="px-6 py-4 whitespace-nowrap">
                 <div class="flex items-center space-x-2">
                   <span class="text-sm font-medium text-gray-900">{{ stage.title }}</span>
@@ -102,11 +119,12 @@
                 </span>
               </td>
               <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium space-x-3">
-                <button @click="openStageModal(stage)" class="text-purple-600 hover:text-purple-900 font-semibold">Edit</button>
-                <button @click="initDeleteStage(stage)" class="text-red-600 hover:text-red-900 font-semibold">Delete</button>
+                <button @click="openStageModal(stage)" :disabled="orderDirty || orderBusy || orderNeedsReload" class="disabled:opacity-50 text-purple-600 hover:text-purple-900 font-semibold">Edit</button>
+                <button @click="initDeleteStage(stage)" :disabled="orderDirty || orderBusy || orderNeedsReload" class="disabled:opacity-50 text-red-600 hover:text-red-900 font-semibold">Delete</button>
               </td>
             </tr>
-          </tbody>
+            </template>
+          </draggable>
         </table>
       </div>
     </div>
@@ -323,7 +341,8 @@ import {
   Plus,
   X,
   User as UserIcon,
-  ArrowRight
+  ArrowRight,
+  GripVertical
 } from 'lucide-vue-next'
 import type { Workflow, WorkflowStage, WorkflowTransition, User } from '~/models'
 
@@ -332,6 +351,8 @@ import { createWorkflowStage, updateWorkflowStage, deleteWorkflowStage } from '~
 import { createWorkflowTransition, updateWorkflowTransition, deleteWorkflowTransition } from '~/services/workflowTransitions'
 import { getUsers } from '~/services/userManagement'
 import VueMultiselect from 'vue-multiselect'
+import draggable from 'vuedraggable'
+import { sortWorkflowStages, moveWorkflowStage, persistWorkflowStageOrder } from '~/utils/workflowStageOrder'
 
 const route = useRoute()
 const router = useRouter()
@@ -342,6 +363,58 @@ const workflow = ref<Workflow | null>(null)
 const activeTab = ref<'stages' | 'transitions'>('stages')
 
 const stagesList = ref<WorkflowStage[]>([])
+const savedStages = ref<WorkflowStage[]>([])
+const orderBusy = ref(false)
+const orderNeedsReload = ref(true)
+const orderDirty = computed(() => stagesList.value.map(s => s.id).join('|') !== savedStages.value.map(s => s.id).join('|'))
+
+const moveStage = (from: number, to: number) => {
+  stagesList.value = moveWorkflowStage(stagesList.value, from, to)
+}
+const discardStageOrder = () => { stagesList.value = savedStages.value.slice() }
+
+const reloadStageOrder = async () => {
+  orderBusy.value = true
+  try {
+    await fetchWorkflowData()
+    orderNeedsReload.value = false
+  } catch {
+    orderNeedsReload.value = true
+    $toast.error('Unable to reload the workflow. Please retry before making changes.')
+  } finally { orderBusy.value = false }
+}
+
+const saveStageOrder = async () => {
+  if (!orderDirty.value || orderBusy.value || orderNeedsReload.value) return
+  orderBusy.value = true
+  const expectedIds = stagesList.value.map(stage => stage.id)
+  let failed = false
+  try {
+    await persistWorkflowStageOrder(stagesList.value, workflowId, updateWorkflowStage)
+  } catch {
+    failed = true
+  }
+  try {
+    // The legacy API updates stages individually, so even a failed save may be partial.
+    await fetchWorkflowData()
+    orderNeedsReload.value = false
+    if (failed) {
+      $toast.error('Could not save the entire order. Some changes may have been saved; the current order has been reloaded.')
+    } else if (stagesList.value.some((stage, index) => stage.id !== expectedIds[index] || Number(stage.ordering) !== index + 1) || stagesList.value.length !== expectedIds.length) {
+      $toast.error('The saved order did not match the requested order. The current order has been reloaded.')
+    } else {
+      $toast.success('Stage order saved')
+    }
+  } catch {
+    orderNeedsReload.value = true
+    $toast.error('The order may have changed, but the workflow could not be reloaded. Retry reload before continuing.')
+  } finally { orderBusy.value = false }
+}
+
+onBeforeRouteLeave(() => {
+  if (orderBusy.value || orderNeedsReload.value) return false
+  if (orderDirty.value) return window.confirm('Discard unsaved stage order changes?')
+})
 const transitionsList = ref<WorkflowTransition[]>([]);
 const userList = ref<User[]>([]);
 
@@ -363,10 +436,13 @@ const fetchWorkflowData = async () => {
   try {
     const wf = await getWorkflowDetails(workflowId)
     workflow.value = wf
-    stagesList.value = wf?.stages || []
-    transitionsList.value = wf?.transitions || []
+    if (!wf || !Array.isArray(wf.stages)) throw new Error('Invalid workflow response')
+    stagesList.value = sortWorkflowStages(wf.stages)
+    savedStages.value = stagesList.value.slice()
+    transitionsList.value = wf.transitions || []
   } catch (err) {
     $toast.error('Failed to load workflow details.')
+    throw err
   }
 }
 
@@ -381,7 +457,7 @@ const getUserFullName = (userId: any) => {
 }
 
 onMounted(async () => {
-  await fetchWorkflowData();
+  try { await fetchWorkflowData(); orderNeedsReload.value = false } catch { orderNeedsReload.value = true }
   await getAllUsers();
 })
 
@@ -421,7 +497,7 @@ const openStageModal = (stage?: WorkflowStage) => {
     stageForm.workflowId = workflowId
     stageForm.title = ''
     stageForm.description = ''
-    stageForm.ordering = stagesList.value.length + 1
+    stageForm.ordering = Math.max(0, ...stagesList.value.map(stage => Number(stage.ordering) || 0)) + 1
     stageForm.isDefault = false
     stageForm.targetUsers = []
     stageForm.status = 'Enabled'
@@ -447,10 +523,10 @@ const saveStage = async () => {
       targetUsers: (stageForm.targetUsers || []).map((u: any) => String(u.id))
     }
     if (isEditingStage.value) {
-      await updateWorkflowStage(payload)
+      if (!await updateWorkflowStage(payload)) throw new Error('Stage update refused')
       $toast.success('Stage updated successfully')
     } else {
-      await createWorkflowStage(payload)
+      if (!await createWorkflowStage(payload)) throw new Error('Stage creation refused')
       $toast.success('Stage created successfully')
     }
     closeStageModal()
