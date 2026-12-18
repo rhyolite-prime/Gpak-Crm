@@ -352,7 +352,7 @@ import { createWorkflowTransition, updateWorkflowTransition, deleteWorkflowTrans
 import { getUsers } from '~/services/userManagement'
 import VueMultiselect from 'vue-multiselect'
 import draggable from 'vuedraggable'
-import { sortWorkflowStages, moveWorkflowStage, persistWorkflowStageOrder } from '~/utils/workflowStageOrder'
+import { sortWorkflowStages, moveWorkflowStage, persistWorkflowStageOrder, deleteAndRenumberWorkflowStages } from '~/utils/workflowStageOrder'
 
 const route = useRoute()
 const router = useRouter()
@@ -634,21 +634,39 @@ const closeDeleteModal = () => {
 }
 
 const executeDelete = async () => {
+  if (isDeleting.value) return
   isDeleting.value = true
   try {
     if (deleteType.value === 'stage') {
-      await deleteWorkflowStage(workflowId, deleteId.value)
-      $toast.success('Stage deleted')
-      await fetchWorkflowData()
+      orderBusy.value = true
+      const outcome = await deleteAndRenumberWorkflowStages(
+        workflowId, deleteId.value, deleteWorkflowStage,
+        async () => { await fetchWorkflowData(); return stagesList.value.slice() },
+        updateWorkflowStage,
+      )
+      if (outcome === 'reload-failed') {
+        orderNeedsReload.value = true
+        $toast.error('The stage or order may have changed, but the workflow could not be reloaded. Retry reload before continuing.')
+      } else if (outcome === 'success') {
+        orderNeedsReload.value = false
+        $toast.success('Stage deleted and remaining stages renumbered')
+      } else if (outcome === 'delete-refused' || outcome === 'not-deleted') {
+        $toast.error('The stage was not deleted. No stages were renumbered.')
+      } else if (outcome === 'delete-unknown') {
+        $toast.error('The deletion result is uncertain. The current workflow has been reloaded; check it before trying again.')
+      } else {
+        $toast.error('The stage was deleted, but renumbering could not be verified. Some changes may have been saved; the current order has been reloaded.')
+      }
     } else if (deleteType.value === 'transition') {
-      await deleteWorkflowTransition(workflowId, deleteId.value)
+      if (!await deleteWorkflowTransition(workflowId, deleteId.value)) throw new Error('Transition deletion refused')
       $toast.success('Transition deleted')
       await fetchWorkflowData()
     }
-    closeDeleteModal()
   } catch (err) {
     $toast.error('Failed to delete item')
   } finally {
+    closeDeleteModal()
+    orderBusy.value = false
     isDeleting.value = false
   }
 }
